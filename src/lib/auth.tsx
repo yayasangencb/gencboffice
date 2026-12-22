@@ -10,6 +10,9 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { Profile, UserRole } from "@/lib/rapat.types";
 import { supabase } from "@/integrations/supabase/client";
+import { exchangeLoginToken } from "@/lib/login-token.functions";
+
+type LoginResult = { ok: boolean; error?: string };
 
 type AuthState = {
   isAuthenticated: boolean;
@@ -17,7 +20,8 @@ type AuthState = {
   user: Profile | null;
   role: UserRole;
   allProfiles: Profile[];
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<LoginResult>;
+  loginWithToken: (token: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   refreshProfiles: () => Promise<void>;
 };
@@ -116,9 +120,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
+    return finishLogin(data.user.id);
+  };
+
+  /** Sesi sudah ada; yang boleh masuk hanya pemilik profil pengurus aktif. */
+  const finishLogin = async (authId: string): Promise<LoginResult> => {
     let profile: Profile | null;
     try {
-      profile = await fetchOwnProfile(data.user.id);
+      profile = await fetchOwnProfile(authId);
     } catch {
       await supabase.auth.signOut({ scope: "local" });
       return { ok: false, error: "Gagal memuat profil. Coba lagi." };
@@ -136,6 +145,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+  const loginWithToken: AuthState["loginWithToken"] = async (token) => {
+    try {
+      const { tokenHash } = await exchangeLoginToken({ data: { token } });
+      if (!tokenHash) {
+        return { ok: false, error: "Token salah atau sudah diganti. Minta token baru ke admin." };
+      }
+      const { data, error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: "email",
+      });
+      if (error || !data.user) throw error ?? new Error("sesi kosong");
+      return await finishLogin(data.user.id);
+    } catch {
+      return { ok: false, error: "Gagal masuk dengan token. Coba lagi sebentar lagi." };
+    }
+  };
+
   const logout = async () => {
     await supabase.auth.signOut({ scope: "local" });
     setUser(null);
@@ -150,6 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: user?.role === "ADMIN" ? "ADMIN" : "PENGURUS",
         allProfiles: profiles,
         login,
+        loginWithToken,
         logout,
         refreshProfiles,
       }}

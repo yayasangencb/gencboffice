@@ -14,6 +14,8 @@ Urutan ini penting. Tahap A aman untuk aplikasi lama; tahap B membuat aplikasi l
 
 1. **Tahap A.** Jalankan `supabase/migrations/20261222100000_auth_persiapan.sql`.
    Menambah kolom penghubung akun, fungsi peran, `get_public_letter`, dan mengunci tabel `profiles`.
+   Lalu jalankan `supabase/migrations/20261222120000_token_login_undangan.sql` (token login dan undangan WhatsApp).
+   Berkas ini hanya menambah, dan harus sudah jalan sebelum kode baru tayang.
 2. **Buat akun admin** di menu Users (Supabase/Lovable Cloud) dengan password baru dan email terkonfirmasi.
    Di pengaturan Auth, matikan pendaftaran mandiri (*Allow new users to sign up*).
 3. **Hubungkan admin** di SQL editor. Ganti dua nilai contoh, jangan simpan hasilnya di repo:
@@ -38,7 +40,8 @@ Urutan ini penting. Tahap A aman untuk aplikasi lama; tahap B membuat aplikasi l
    WHERE schemaname = 'public'
      AND (qual = 'true' OR with_check = 'true' OR 'anon' = ANY(roles) OR 'public' = ANY(roles));
    ```
-7. **Tambah pengurus** lewat menu Pengurus. Password sementara tampil sekali; pengurus menggantinya di menu akun.
+7. **Tambah pengurus** lewat menu Pengurus, lengkap dengan nomor WhatsApp. Tekan **Token login** untuk membuat dan
+   mengirim token. Password sementara tetap tersedia bagi yang lebih suka masuk dengan email.
 
 ## Hak akses setelah tahap B
 
@@ -54,9 +57,15 @@ Urutan ini penting. Tahap A aman untuk aplikasi lama; tahap B membuat aplikasi l
 | `attendance_logs` | - | - | baca, tambah |
 | `leave_requests` | - | milik sendiri: baca, ajukan | kelola |
 | `meeting_minutes`, `meeting_tasks` | - | baca, isi, ubah | kelola |
+| `login_tokens` (hanya sidik SHA-256) | - | - | - (hanya server) |
 | `notifications` | - | milik sendiri; kirim ke admin | milik sendiri; kirim ke siapa pun |
 
 Halaman `/verify/:id` memanggil `get_public_letter(id)`, yang hanya mengembalikan satu surat untuk id yang tepat.
+Halaman `/hadir/:token` memanggil `get_invitation(token)`: satu undangan untuk token QR yang tepat, tanpa login.
+
+Token login setara password dan tidak kedaluwarsa. Membuat token baru mematikan token lama untuk login berikutnya;
+untuk memutus akses seketika, nonaktifkan pengurusnya. Admin tidak bisa memakai token.
+
 Akun login tanpa profil aktif tidak bisa membaca data apa pun.
 
 ## Cara kembali

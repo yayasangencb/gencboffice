@@ -190,10 +190,11 @@ function BuatRapatPage() {
         status: "Belum Hadir",
       }));
 
-      await supabase.from("attendance").insert(attendanceRows);
+      const { error: aErr } = await supabase.from("attendance").insert(attendanceRows);
+      if (aErr) throw aErr;
 
-      toast.success("Rapat baru berhasil dibuat dengan QR Code peserta unik!");
-      navigate({ to: "/rapat/$id", params: { id: meetingId } });
+      toast.success("Rapat dibuat. Lanjutkan dengan mengirim undangan.");
+      navigate({ to: "/rapat/$id", params: { id: meetingId }, hash: "undang" });
     } catch (err) {
       toast.error("Gagal membuat rapat: " + (err as Error).message);
     } finally {

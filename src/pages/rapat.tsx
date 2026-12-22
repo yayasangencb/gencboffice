@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -39,6 +39,7 @@ import {
 
 
 export default function DaftarRapatPage() {
+  const navigate = useNavigate();
   const { role, user, allProfiles } = useAuth();
   const isAdmin = role === "ADMIN";
   const queryClient = useQueryClient();
@@ -102,10 +103,11 @@ export default function DaftarRapatPage() {
   const handleApproveProposal = async (m: Meeting) => {
     try {
       // 1. Update status to 'Akan Datang'
-      await supabase
+      const { error: mErr } = await supabase
         .from("meetings")
         .update({ status: "Akan Datang" })
         .eq("id", m.id);
+      if (mErr) throw mErr;
 
       // 2. Generate QR Tokens for all active profiles
       const activeProfiles = (allProfiles || []).filter((p) => p.is_active);
@@ -116,14 +118,16 @@ export default function DaftarRapatPage() {
         invitation_status: "WAJIB HADIR",
       }));
 
-      await supabase.from("meeting_participants").insert(participantRows);
+      const { error: pErr } = await supabase.from("meeting_participants").insert(participantRows);
+      if (pErr) throw pErr;
 
       const attendanceRows = activeProfiles.map((p) => ({
         meeting_id: m.id,
         user_id: p.id,
         status: "Belum Hadir",
       }));
-      await supabase.from("attendance").insert(attendanceRows);
+      const { error: aErr } = await supabase.from("attendance").insert(attendanceRows);
+      if (aErr) throw aErr;
 
       // 3. Broadcast notification to all pengurus
       const notifRows = activeProfiles.map((p) => ({
@@ -135,8 +139,9 @@ export default function DaftarRapatPage() {
       }));
       await supabase.from("notifications").insert(notifRows);
 
-      toast.success(`Rapat "${m.title}" berhasil disetujui! Otomatis masuk ke Kalender GEN-CB.`);
+      toast.success("Rapat disetujui. Lanjutkan dengan mengirim undangan.");
       refetch();
+      navigate({ to: "/rapat/$id", params: { id: m.id }, hash: "undang" });
     } catch (e) {
       toast.error("Gagal menyetujui pengajuan rapat: " + (e as Error).message);
     }

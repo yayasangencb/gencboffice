@@ -3,6 +3,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import type { Profile } from "@/lib/rapat.types";
+import { TokenDialog } from "@/components/token-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { deleteMember, resetMemberPassword, saveMember } from "@/lib/accounts.functions";
 import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -37,6 +44,7 @@ import {
   Key,
   Copy,
   Trash2,
+  MoreHorizontal,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -76,6 +84,7 @@ export default function ManajemenPengurusPage() {
   const [issued, setIssued] = useState<{ name: string; email: string; password: string } | null>(null);
   const [resettingUser, setResettingUser] = useState<Profile | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [tokenUser, setTokenUser] = useState<Profile | null>(null);
 
   // Delete User State
   const [deletingUser, setDeletingUser] = useState<{ id: string; name: string } | null>(null);
@@ -265,7 +274,7 @@ export default function ManajemenPengurusPage() {
           <p className="mt-0.5 text-sm text-muted-foreground">Akun login, jabatan, dan kehadiran pengurus</p>
         </div>
         <Button onClick={handleOpenAdd}>
-          <UserPlus className="h-4 w-4 mr-1.5" /> Tambah Akun Pengurus Baru
+          <UserPlus className="h-4 w-4 mr-1.5" /> Tambah pengurus
         </Button>
       </div>
 
@@ -311,7 +320,7 @@ export default function ManajemenPengurusPage() {
               </thead>
               <tbody className="divide-y">
                 {filtered.map((p) => {
-                  const uStat = userStatsMap[p.id] || { total: 0, hadir: 0, percent: 100 };
+                  const uStat = userStatsMap[p.id] || { total: 0, hadir: 0, terlambat: 0, percent: 0 };
                   return (
                     <tr key={p.id} className="hover:bg-muted/40 transition">
                       <td className="p-3">
@@ -334,11 +343,11 @@ export default function ManajemenPengurusPage() {
                       </td>
                       <td className="p-3">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm text-primary">{uStat.percent}%</span>
+                          <span className="font-semibold text-sm text-primary">{uStat.total ? `${uStat.percent}%` : "–"}</span>
                           <div className="w-20 bg-muted h-2 rounded-full overflow-hidden">
                             <div className="bg-primary h-full rounded-full" style={{ width: `${uStat.percent}%` }} />
                           </div>
-                          <span className="text-[10px] text-muted-foreground">({uStat.hadir}/{uStat.total})</span>
+                          <span className="text-[10px] text-muted-foreground">({uStat.hadir + uStat.terlambat}/{uStat.total})</span>
                         </div>
                       </td>
                       <td className="p-3">
@@ -347,52 +356,49 @@ export default function ManajemenPengurusPage() {
                         </Badge>
                       </td>
                       <td className="p-3 text-right space-x-1">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-7 px-2 text-[10px] bg-primary/10 text-primary border-primary/20 hover:bg-primary/20"
-                          onClick={() => setResettingUser(p)}
-                          title="Buat password sementara baru"
-                        >
-                          <Key className="h-3.5 w-3.5 mr-1" /> {p.auth_user_id ? "Reset Password" : "Buat Login"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => setStatsUser(p)}
-                          title="Lihat Stat Kehadiran"
-                        >
-                          <BarChart2 className="h-3.5 w-3.5 text-primary" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => handleOpenEdit(p)}
-                        >
-                          <Edit className="h-3.5 w-3.5 mr-1" /> Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={p.is_active ? "destructive" : "secondary"}
-                          className="h-7 px-2 text-[10px]"
-                          onClick={() => handleToggleActive(p)}
-                          disabled={p.id === user?.id}
-                        >
-                          {p.is_active ? "Nonaktifkan" : "Aktifkan"}
-                        </Button>
-                        {p.role !== "ADMIN" && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            onClick={() => setDeletingUser({ id: p.id, name: p.full_name })}
-                            title="Hapus Pengurus Permanen"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
+                        <div className="flex items-center justify-end gap-1">
+                          {p.role !== "ADMIN" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={!p.is_active}
+                              onClick={() => setTokenUser(p)}
+                            >
+                              <Key className="h-4 w-4" /> Token login
+                            </Button>
+                          )}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button size="sm" variant="ghost" aria-label={`Menu ${p.full_name}`}>
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => handleOpenEdit(p)}>
+                                Ubah data
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setStatsUser(p)}>
+                                Lihat kehadiran
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setResettingUser(p)}>
+                                {p.auth_user_id ? "Reset password" : "Buat password"}
+                              </DropdownMenuItem>
+                              {p.id !== user?.id && (
+                                <DropdownMenuItem onSelect={() => handleToggleActive(p)}>
+                                  {p.is_active ? "Nonaktifkan" : "Aktifkan"}
+                                </DropdownMenuItem>
+                              )}
+                              {p.role !== "ADMIN" && (
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onSelect={() => setDeletingUser({ id: p.id, name: p.full_name })}
+                                >
+                                  Hapus permanen
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -471,13 +477,13 @@ export default function ManajemenPengurusPage() {
               <DialogTitle>Rekap Kehadiran — {statsUser.full_name}</DialogTitle>
             </DialogHeader>
             {(() => {
-              const st = userStatsMap[statsUser.id] || { total: 0, hadir: 0, terlambat: 0, izin: 0, alfa: 0, percent: 100 };
+              const st = userStatsMap[statsUser.id] || { total: 0, hadir: 0, terlambat: 0, izin: 0, alfa: 0, percent: 0 };
               return (
                 <div className="space-y-4 py-2">
                   <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-between">
                     <div>
                       <div className="text-xs text-muted-foreground">Persentase Kehadiran Rapat</div>
-                      <div className="text-2xl font-bold text-primary">{st.percent}%</div>
+                      <div className="text-2xl font-bold text-primary">{st.total ? `${st.percent}%` : "–"}</div>
                     </div>
                     <div className="text-right text-xs text-muted-foreground">
                       <div>{statsUser.position}</div>
@@ -547,6 +553,15 @@ export default function ManajemenPengurusPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {tokenUser && (
+        <TokenDialog
+          key={tokenUser.id}
+          member={tokenUser}
+          onClose={() => setTokenUser(null)}
+          onCreated={() => queryClient.invalidateQueries({ queryKey: ["all_profiles_manage"] })}
+        />
+      )}
 
       {/* Delete User Confirmation Dialog */}
       <AlertDialog open={!!deletingUser} onOpenChange={() => setDeletingUser(null)}>

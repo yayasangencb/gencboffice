@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { LOGO_URL } from "@/lib/brand";
@@ -14,12 +14,35 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const { login, isAuthenticated, ready } = useAuth();
+  const { login, loginWithToken, isAuthenticated, ready } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [useToken, setUseToken] = useState(false);
+  const [token, setToken] = useState("");
+
+  const enterWithToken = async (value: string) => {
+    setLoading(true);
+    const res = await loginWithToken(value);
+    setLoading(false);
+    if (!res.ok) toast.error(res.error ?? "Login gagal");
+  };
+
+  // Link dari admin: /login#token=... Tokennya langsung dihapus dari alamat dan riwayat.
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  useEffect(() => {
+    const value = new URLSearchParams(hash).get("token");
+    if (!value || !ready) return;
+    navigate({ to: "/login", hash: "", replace: true });
+    // Yang sudah masuk tidak dipindah diam-diam ke akun lain.
+    if (isAuthenticated) return;
+    setUseToken(true);
+    setToken(value);
+    void enterWithToken(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash, ready, isAuthenticated]);
 
   useEffect(() => {
     if (ready && isAuthenticated) navigate({ to: "/admin", hash: "dashboard", replace: true });
@@ -27,6 +50,7 @@ function LoginPage() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (useToken) return enterWithToken(token);
     setLoading(true);
     const res = await login(email, password);
     setLoading(false);
@@ -54,12 +78,13 @@ function LoginPage() {
         </div>
         <div>
           <h1 className="text-5xl font-black leading-tight">
-            GEN-CB<br />
+            GEN-CB
+            <br />
             <span style={{ color: "var(--brand-orange)" }}>Office.</span>
           </h1>
           <p className="mt-4 text-primary-foreground/80 max-w-md">
-            Sistem internal untuk membuat surat resmi dan flayer rapat GEN-CB
-            dengan cepat, rapi, dan konsisten.
+            Sistem internal untuk membuat surat resmi dan flayer rapat GEN-CB dengan cepat, rapi,
+            dan konsisten.
           </p>
         </div>
         <div className="text-sm opacity-70">
@@ -81,44 +106,65 @@ function LoginPage() {
               <div className="text-lg font-black text-primary">OFFICE</div>
             </div>
           </div>
-          <h2 className="text-3xl font-black tracking-tight">Masuk</h2>
+          <h2 className="text-2xl font-bold tracking-tight">Masuk</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Gunakan akun resmi Yayasan GEN-CB.
+            {useToken
+              ? "Tempel token login yang dikirim admin."
+              : "Gunakan akun resmi Yayasan GEN-CB."}
           </p>
           <form onSubmit={onSubmit} className="mt-8 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="nama@email.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <div className="relative">
+            {useToken ? (
+              <div className="space-y-2">
+                <Label htmlFor="token">Token login</Label>
                 <Input
-                  id="password"
-                  type={show ? "text" : "password"}
+                  id="token"
                   required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  placeholder="XXXX-XXXX-XXXX-XXXX"
+                  className="font-mono"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShow((v) => !v)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                  aria-label="Toggle password"
-                >
-                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="nama@email.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={show ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShow((v) => !v)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                      aria-label="Tampilkan password"
+                    >
+                      {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
             <Button
               type="submit"
               disabled={loading}
@@ -128,6 +174,14 @@ function LoginPage() {
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Masuk"}
             </Button>
           </form>
+          <Button
+            type="button"
+            variant="link"
+            className="mt-3 w-full"
+            onClick={() => setUseToken((v) => !v)}
+          >
+            {useToken ? "Masuk dengan email dan password" : "Masuk dengan token"}
+          </Button>
           <p className="mt-6 text-xs text-muted-foreground text-center">
             © {new Date().getFullYear()} Yayasan Generasi Cerdas Beraksi
           </p>

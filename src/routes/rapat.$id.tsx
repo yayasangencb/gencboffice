@@ -1,5 +1,6 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { RequireAuth } from "@/components/app-shell";
+import { InviteDialog } from "@/components/invite-dialog";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -45,6 +46,7 @@ import {
   Users,
   Loader2,
   Image as ImageIcon,
+  MessageCircle,
   ChevronLeft,
   QrCode,
   FileSpreadsheet,
@@ -95,6 +97,14 @@ function MeetingWorkspacePage() {
   const queryClient = useQueryClient();
   const { user, role } = useAuth();
   const isAdmin = role === "ADMIN";
+  const inviteOpen = useRouterState({ select: (s) => s.location.hash === "undang" });
+  const setInviteOpen = (open: boolean) =>
+    navigate({
+      to: "/rapat/$id",
+      params: { id: meetingId },
+      hash: open ? "undang" : "",
+      replace: true,
+    });
 
   const [activeTab, setActiveTab] = useState("overview");
   const [manualUserSearch, setManualUserSearch] = useState("");
@@ -396,19 +406,23 @@ function MeetingWorkspacePage() {
           qr_token: generateQrToken(newMeeting.id, uId),
           invitation_status: "WAJIB HADIR",
         }));
-        await supabase.from("meeting_participants").insert(participantRows);
+        const { error: pErr } = await supabase
+          .from("meeting_participants")
+          .insert(participantRows);
+        if (pErr) throw pErr;
 
         const attendanceRows = existingUserIds.map((uId) => ({
           meeting_id: newMeeting.id,
           user_id: uId,
           status: "Belum Hadir",
         }));
-        await supabase.from("attendance").insert(attendanceRows);
+        const { error: aErr } = await supabase.from("attendance").insert(attendanceRows);
+        if (aErr) throw aErr;
       }
 
       toast.success("Rapat berhasil diduplikasi!");
       setCloneOpen(false);
-      navigate({ to: "/rapat/$id", params: { id: newMeeting.id } });
+      navigate({ to: "/rapat/$id", params: { id: newMeeting.id }, hash: "undang" });
     } catch (e) {
       toast.error("Gagal duplikasi rapat: " + (e as Error).message);
     }
@@ -462,8 +476,19 @@ function MeetingWorkspacePage() {
     );
   }
 
+  const canInvite =
+    !meeting.is_closed &&
+    !["MENUNGGU PERSETUJUAN", "DITOLAK", "Dibatalkan"].includes(meeting.status);
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
+      {isAdmin && canInvite && (
+        <InviteDialog
+          meeting={meeting}
+          open={inviteOpen}
+          onClose={() => setInviteOpen(false)}
+        />
+      )}
       {/* Header Info */}
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
@@ -509,7 +534,12 @@ function MeetingWorkspacePage() {
           </Button>
           {isAdmin && (
             <>
-              <Button asChild variant="default" className="gap-1.5 shadow-sm">
+              {canInvite && (
+                <Button className="gap-1.5" onClick={() => setInviteOpen(true)}>
+                  <MessageCircle className="h-4 w-4" /> Kirim undangan
+                </Button>
+              )}
+              <Button asChild variant="outline" className="gap-1.5">
                 <Link to="/admin" hash="qr">
                   <QrCode className="h-4 w-4" /> Scan QR Kehadiran
                 </Link>

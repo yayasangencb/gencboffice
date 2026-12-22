@@ -21,6 +21,7 @@ import { Route as PengaturanRouteImport } from './routes/pengaturan'
 import { Route as RiwayatKehadiranRouteImport } from './routes/riwayat-kehadiran'
 import { Route as ScanQrRouteImport } from './routes/scan-qr'
 import { Route as TugasRouteImport } from './routes/tugas'
+import { Route as HadirTokenRouteImport } from './routes/hadir.$token'
 import { Route as PengurusIndexRouteImport } from './routes/pengurus.index'
 import { Route as RapatIndexRouteImport } from './routes/rapat.index'
 import { Route as RapatIdRouteImport } from './routes/rapat.$id'
@@ -91,6 +92,11 @@ const TugasRoute = TugasRouteImport.update({
   path: '/tugas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HadirTokenRoute = HadirTokenRouteImport.update({
+  id: '/hadir/$token',
+  path: '/hadir/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PengurusIndexRoute = PengurusIndexRouteImport.update({
   id: '/pengurus/',
   path: '/pengurus/',
@@ -150,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/riwayat-kehadiran': typeof RiwayatKehadiranRoute
   '/scan-qr': typeof ScanQrRoute
   '/tugas': typeof TugasRoute
+  '/hadir/$token': typeof HadirTokenRoute
   '/rapat/$id': typeof RapatIdRoute
   '/rapat/baru': typeof RapatBaruRoute
   '/rapat/pengajuan': typeof RapatPengajuanRoute
@@ -173,6 +180,7 @@ export interface FileRoutesByTo {
   '/riwayat-kehadiran': typeof RiwayatKehadiranRoute
   '/scan-qr': typeof ScanQrRoute
   '/tugas': typeof TugasRoute
+  '/hadir/$token': typeof HadirTokenRoute
   '/rapat/$id': typeof RapatIdRoute
   '/rapat/baru': typeof RapatBaruRoute
   '/rapat/pengajuan': typeof RapatPengajuanRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   '/riwayat-kehadiran': typeof RiwayatKehadiranRoute
   '/scan-qr': typeof ScanQrRoute
   '/tugas': typeof TugasRoute
+  '/hadir/$token': typeof HadirTokenRoute
   '/rapat/$id': typeof RapatIdRoute
   '/rapat/baru': typeof RapatBaruRoute
   '/rapat/pengajuan': typeof RapatPengajuanRoute
@@ -222,6 +231,7 @@ export interface FileRouteTypes {
     | '/riwayat-kehadiran'
     | '/scan-qr'
     | '/tugas'
+    | '/hadir/$token'
     | '/rapat/$id'
     | '/rapat/baru'
     | '/rapat/pengajuan'
@@ -245,6 +255,7 @@ export interface FileRouteTypes {
     | '/riwayat-kehadiran'
     | '/scan-qr'
     | '/tugas'
+    | '/hadir/$token'
     | '/rapat/$id'
     | '/rapat/baru'
     | '/rapat/pengajuan'
@@ -268,6 +279,7 @@ export interface FileRouteTypes {
     | '/riwayat-kehadiran'
     | '/scan-qr'
     | '/tugas'
+    | '/hadir/$token'
     | '/rapat/$id'
     | '/rapat/baru'
     | '/rapat/pengajuan'
@@ -292,6 +304,7 @@ export interface RootRouteChildren {
   RiwayatKehadiranRoute: typeof RiwayatKehadiranRoute
   ScanQrRoute: typeof ScanQrRoute
   TugasRoute: typeof TugasRoute
+  HadirTokenRoute: typeof HadirTokenRoute
   RapatIdRoute: typeof RapatIdRoute
   RapatBaruRoute: typeof RapatBaruRoute
   RapatPengajuanRoute: typeof RapatPengajuanRoute
@@ -389,6 +402,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TugasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hadir/$token': {
+      id: '/hadir/$token'
+      path: '/hadir/$token'
+      fullPath: '/hadir/$token'
+      preLoaderRoute: typeof HadirTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pengurus/': {
       id: '/pengurus/'
       path: '/pengurus'
@@ -468,6 +488,7 @@ const rootRouteChildren: RootRouteChildren = {
   RiwayatKehadiranRoute: RiwayatKehadiranRoute,
   ScanQrRoute: ScanQrRoute,
   TugasRoute: TugasRoute,
+  HadirTokenRoute: HadirTokenRoute,
   RapatIdRoute: RapatIdRoute,
   RapatBaruRoute: RapatBaruRoute,
   RapatPengajuanRoute: RapatPengajuanRoute,

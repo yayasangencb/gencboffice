@@ -335,6 +335,27 @@ export type Database = {
         }
         Relationships: []
       }
+      login_tokens: {
+        Row: {
+          created_at: string
+          last_used_at: string | null
+          profile_id: string
+          token_hash: string
+        }
+        Insert: {
+          created_at?: string
+          last_used_at?: string | null
+          profile_id: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          last_used_at?: string | null
+          profile_id?: string
+          token_hash?: string
+        }
+        Relationships: []
+      }
       meeting_decisions: {
         Row: {
           created_at: string
@@ -479,6 +500,7 @@ export type Database = {
           created_at: string
           id: string
           invitation_status: string
+          invite_opened_at: string | null
           meeting_id: string
           qr_token: string
           user_id: string
@@ -487,6 +509,7 @@ export type Database = {
           created_at?: string
           id?: string
           invitation_status?: string
+          invite_opened_at?: string | null
           meeting_id: string
           qr_token: string
           user_id: string
@@ -495,6 +518,7 @@ export type Database = {
           created_at?: string
           id?: string
           invitation_status?: string
+          invite_opened_at?: string | null
           meeting_id?: string
           qr_token?: string
           user_id?: string
@@ -811,6 +835,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_invitation: { Args: { p_token: string }; Returns: Json }
       get_public_letter: { Args: { p_id: string }; Returns: Json }
       next_letter_number: { Args: { p_year: number }; Returns: number }
     }

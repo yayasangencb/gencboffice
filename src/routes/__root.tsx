@@ -128,7 +128,7 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-const PUBLIC_PATHS = /^\/($|login|verify\/)/;
+const PUBLIC_PATHS = /^\/($|login|verify\/|hadir\/)/;
 
 /** Kerangka menu dipasang sekali di sini, jadi tidak dibuat ulang setiap pindah halaman. */
 function Shell() {

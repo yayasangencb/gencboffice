@@ -5,7 +5,11 @@ import type { Organization } from "@/lib/org";
 export function generateQrToken(meetingId: string, userId: string): string {
   const mShort = meetingId.replace(/-/g, "").slice(0, 8);
   const uShort = userId.replace(/-/g, "").slice(0, 8);
-  const rand = Math.random().toString(36).substring(2, 10).toUpperCase();
+  // Link /hadir/:token terbuka tanpa login, jadi bagian ini tidak boleh bisa ditebak.
+  const rand = [...crypto.getRandomValues(new Uint8Array(10))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
   return `GEN-CB-QR-${mShort}-${uShort}-${rand}`;
 }
 
