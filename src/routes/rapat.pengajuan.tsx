@@ -93,7 +93,7 @@ function PengajuanRapatPage() {
       }
 
       toast.success("Usulan rapat berhasil dikirim! Menunggu persetujuan Admin GEN-CB.");
-      navigate({ to: "/kalender" });
+      navigate({ to: "/admin", hash: "kalender" });
     } catch (err) {
       toast.error("Gagal mengirim pengajuan rapat: " + (err as Error).message);
     } finally {
@@ -104,14 +104,14 @@ function PengajuanRapatPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <Button variant="ghost" size="sm" asChild className="mb-4">
-        <Link to="/kalender">
+        <Link to="/admin" hash="kalender">
           <ChevronLeft className="h-4 w-4 mr-1" /> Kembali ke Kalender
         </Link>
       </Button>
 
       <Card className="border-2 shadow-md">
         <CardHeader>
-          <CardTitle className="text-2xl font-black flex items-center gap-2">
+          <CardTitle className="text-2xl font-bold flex items-center gap-2">
             <Sparkles className="h-6 w-6 text-amber-500" /> Pengajuan Pembuatan Rapat Baru
           </CardTitle>
           <CardDescription>
@@ -187,7 +187,7 @@ function PengajuanRapatPage() {
             </div>
 
             <div className="pt-3 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => navigate({ to: "/kalender" })}>
+              <Button type="button" variant="outline" onClick={() => navigate({ to: "/admin", hash: "kalender" })}>
                 Batal
               </Button>
               <Button type="submit" disabled={submitting} className="min-w-[160px]">

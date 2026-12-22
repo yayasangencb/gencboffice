@@ -44,7 +44,7 @@ import {
   MapPin,
   Users,
   Loader2,
-  Sparkles,
+  Image as ImageIcon,
   ChevronLeft,
   QrCode,
   FileSpreadsheet,
@@ -427,7 +427,7 @@ function MeetingWorkspacePage() {
       toast.success(`Rapat "${meeting.title}" berhasil dihapus.`);
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
       queryClient.invalidateQueries({ queryKey: ["all_attendance_stats"] });
-      navigate({ to: "/rapat" });
+      navigate({ to: "/admin", hash: "rapat" });
     } catch (e) {
       toast.error("Gagal menghapus rapat: " + (e as Error).message);
     } finally {
@@ -463,12 +463,12 @@ function MeetingWorkspacePage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
+    <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
       {/* Header Info */}
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
           <Button variant="ghost" size="sm" asChild className="mb-2">
-            <Link to="/rapat">
+            <Link to="/admin" hash="rapat">
               <ChevronLeft className="h-4 w-4 mr-1" /> Kembali ke Daftar Rapat
             </Link>
           </Button>
@@ -492,7 +492,7 @@ function MeetingWorkspacePage() {
             </Badge>
             {meeting.is_closed && <Badge variant="secondary"><Lock className="h-3 w-3 mr-1" /> Dikunci</Badge>}
           </div>
-          <h1 className="text-3xl font-black tracking-tight mt-1">{meeting.title}</h1>
+          <h1 className="text-2xl font-bold tracking-tight mt-1">{meeting.title}</h1>
           <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-3 mt-2">
             <span className="flex items-center gap-1"><CalendarDays className="h-4 w-4 text-primary" /> {meeting.day_name ? meeting.day_name + ", " : ""}{formatIdDate(meeting.meeting_date)}</span>
             <span className="flex items-center gap-1"><Clock className="h-4 w-4 text-primary" /> {meeting.start_time}{meeting.end_time ? " - " + meeting.end_time : ""} WIB</span>
@@ -504,13 +504,13 @@ function MeetingWorkspacePage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" className="gap-1.5 border-primary/40 text-primary">
             <Link to="/flayer" search={{ meetingId }}>
-              <Sparkles className="h-4 w-4 text-amber-500" /> Generate Flayer
+              <ImageIcon className="h-4 w-4" /> Buat flayer
             </Link>
           </Button>
           {isAdmin && (
             <>
               <Button asChild variant="default" className="gap-1.5 shadow-sm">
-                <Link to="/scan-qr">
+                <Link to="/admin" hash="qr">
                   <QrCode className="h-4 w-4" /> Scan QR Kehadiran
                 </Link>
               </Button>
@@ -520,7 +520,7 @@ function MeetingWorkspacePage() {
                 onClick={() => setCloneOpen(true)}
                 title="Duplikasi Rapat"
               >
-                <Copy className="h-4 w-4 mr-1" /> Clone Rapat
+                <Copy className="h-4 w-4 mr-1" /> Duplikasi
               </Button>
               <Button
                 variant={meeting.is_closed ? "outline" : "secondary"}
@@ -547,37 +547,37 @@ function MeetingWorkspacePage() {
         <Card className="bg-card">
           <CardContent className="p-3 text-center">
             <div className="text-[10px] font-bold text-muted-foreground uppercase">Total Undangan</div>
-            <div className="text-2xl font-black">{stats.total}</div>
+            <div className="text-2xl font-bold">{stats.total}</div>
           </CardContent>
         </Card>
         <Card className="bg-emerald-500/10 border-emerald-500/30">
           <CardContent className="p-3 text-center">
             <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">Hadir</div>
-            <div className="text-2xl font-black text-emerald-600">{stats.hadir}</div>
+            <div className="text-2xl font-bold text-emerald-600">{stats.hadir}</div>
           </CardContent>
         </Card>
         <Card className="bg-amber-500/10 border-amber-500/30">
           <CardContent className="p-3 text-center">
             <div className="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase">Terlambat</div>
-            <div className="text-2xl font-black text-amber-600">{stats.terlambat}</div>
+            <div className="text-2xl font-bold text-amber-600">{stats.terlambat}</div>
           </CardContent>
         </Card>
         <Card className="bg-blue-500/10 border-blue-500/30">
           <CardContent className="p-3 text-center">
             <div className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase">Izin</div>
-            <div className="text-2xl font-black text-blue-600">{stats.izin}</div>
+            <div className="text-2xl font-bold text-blue-600">{stats.izin}</div>
           </CardContent>
         </Card>
         <Card className="bg-rose-500/10 border-rose-500/30">
           <CardContent className="p-3 text-center">
             <div className="text-[10px] font-bold text-rose-700 dark:text-rose-400 uppercase">Alfa</div>
-            <div className="text-2xl font-black text-rose-600">{stats.alfa}</div>
+            <div className="text-2xl font-bold text-rose-600">{stats.alfa}</div>
           </CardContent>
         </Card>
         <Card className="bg-muted">
           <CardContent className="p-3 text-center">
             <div className="text-[10px] font-bold text-muted-foreground uppercase">Belum Hadir</div>
-            <div className="text-2xl font-black">{stats.belumHadir}</div>
+            <div className="text-2xl font-bold">{stats.belumHadir}</div>
           </CardContent>
         </Card>
       </div>
@@ -605,7 +605,7 @@ function MeetingWorkspacePage() {
               <div>
                 <CardTitle className="text-base font-bold">Daftar Peserta & Status Kehadiran</CardTitle>
                 <CardDescription>
-                  Waktu scan dan penentu status (🟢 Hadir, 🟡 Terlambat, 🔵 Izin, 🔴 Alfa).
+                  Waktu scan dan penentu status (Hadir, Terlambat, Izin, Alfa).
                 </CardDescription>
               </div>
               <Input
@@ -856,7 +856,7 @@ function MeetingWorkspacePage() {
                           <span className="text-muted-foreground font-mono">{new Date(log.created_at).toLocaleString("id-ID")}</span>
                         </div>
                         <div>
-                          Status diubah dari <Badge variant="outline">{log.prev_status}</Badge> ➔ <Badge>{log.new_status}</Badge>
+                          Status diubah dari <Badge variant="outline">{log.prev_status}</Badge> <Badge>{log.new_status}</Badge>
                         </div>
                         <div className="text-muted-foreground italic">Alasan: "{log.reason}"</div>
                       </div>
@@ -883,10 +883,10 @@ function MeetingWorkspacePage() {
                   <Select value={overrideStatus} onValueChange={setOverrideStatus}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="HADIR">🟢 HADIR</SelectItem>
-                      <SelectItem value="TERLAMBAT">🟡 TERLAMBAT</SelectItem>
-                      <SelectItem value="IZIN">🔵 IZIN</SelectItem>
-                      <SelectItem value="ALFA">🔴 ALFA</SelectItem>
+                      <SelectItem value="HADIR">HADIR</SelectItem>
+                      <SelectItem value="TERLAMBAT">TERLAMBAT</SelectItem>
+                      <SelectItem value="IZIN">IZIN</SelectItem>
+                      <SelectItem value="ALFA">ALFA</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -912,7 +912,7 @@ function MeetingWorkspacePage() {
         <Dialog open={cloneOpen} onOpenChange={setCloneOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Duplikasi / Clone Rapat</DialogTitle>
+              <DialogTitle>Duplikasi rapat</DialogTitle>
             </DialogHeader>
             <div className="space-y-3 py-2 text-xs">
               <p>Seluruh judul, agenda, lokasi, dan daftar peserta akan diduplikasi ke rapat baru.</p>
@@ -923,7 +923,7 @@ function MeetingWorkspacePage() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setCloneOpen(false)}>Batal</Button>
-              <Button onClick={handleCloneMeeting}>Proses Duplikasi</Button>
+              <Button onClick={handleCloneMeeting}>Duplikasi</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -938,7 +938,7 @@ function MeetingWorkspacePage() {
               <AlertDialogDescription>
                 Apakah Anda yakin ingin menghapus rapat <strong className="text-foreground">"{meeting.title}"</strong>?
                 <br /><br />
-                ⚠️ <strong>Dampak Penghapusan:</strong> Rapat beserta seluruh presensi dan notulensinya akan dihapus permanen dari database. Persentase kehadiran pengurus yang terpengaruh rapat ini akan otomatis dikalkulasi ulang!
+                <strong>Dampak Penghapusan:</strong> Rapat beserta seluruh presensi dan notulensinya akan dihapus permanen dari database. Persentase kehadiran pengurus yang terpengaruh rapat ini akan otomatis dikalkulasi ulang!
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -1146,7 +1146,7 @@ function DecisionsWorkspace({
                       className="h-7 text-xs"
                       onClick={() => handleToggleTaskStatus(t.id, t.status)}
                     >
-                      {t.status === "Selesai" ? "✓ Selesai" : "Tandai Selesai"}
+                      {t.status === "Selesai" ? "Selesai" : "Tandai Selesai"}
                     </Button>
                     <div>
                       <div className={`text-sm font-bold ${t.status === "Selesai" ? "line-through text-muted-foreground" : ""}`}>{t.title}</div>

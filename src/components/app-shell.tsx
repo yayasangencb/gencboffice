@@ -22,7 +22,7 @@ import {
   Calendar as CalendarIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { LOGO_URL } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
@@ -46,16 +46,24 @@ import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { preloadCommonTabs, preloadTab, useAdminTab, type AdminTab } from "@/lib/admin-tabs";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function AppShell({ children }: { children: React.ReactNode }) {
   const { logout, user, role } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const tab = useAdminTab();
   const [open, setOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const isAdmin = role === "ADMIN";
+
+  // Setelah halaman pertama tampil, siapkan kode tab lain saat browser senggang.
+  useEffect(() => {
+    const id = window.setTimeout(() => preloadCommonTabs(isAdmin), 2500);
+    return () => window.clearTimeout(id);
+  }, [isAdmin]);
 
   // Fetch Notifications
   const { data: notifications } = useQuery({
@@ -82,18 +90,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const groups: NavGroup[] = [
-    { items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard }] },
+    { items: [{ to: "/admin", tab: "dashboard", label: "Dashboard", icon: LayoutDashboard }] },
     {
       title: "Rapat",
       items: [
-        { to: "/kalender", label: "Kalender", icon: CalendarIcon },
-        { to: "/rapat", label: "Daftar Rapat", icon: CalendarDays },
-        { to: "/undangan", label: "Undangan Saya", icon: Mail },
+        { to: "/admin", tab: "kalender", label: "Kalender", icon: CalendarIcon },
+        { to: "/admin", tab: "rapat", label: "Daftar Rapat", icon: CalendarDays },
+        { to: "/admin", tab: "undangan", label: "Undangan Saya", icon: Mail },
         isAdmin
-          ? { to: "/scan-qr", label: "Scan Kehadiran", icon: QrCode }
+          ? { to: "/admin", tab: "qr", label: "Scan Kehadiran", icon: QrCode }
           : { to: "/rapat/pengajuan", label: "Ajukan Rapat", icon: CalendarPlus },
-        { to: "/tugas", label: "Tugas Saya", icon: CheckSquare },
-        { to: "/riwayat-kehadiran", label: "Riwayat Kehadiran", icon: History },
+        { to: "/admin", tab: "tugas", label: "Tugas Saya", icon: CheckSquare },
+        { to: "/admin", tab: "riwayat", label: "Riwayat Kehadiran", icon: History },
       ],
     },
     {
@@ -101,34 +109,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       items: [
         { to: "/surat", label: "Buat Surat", icon: FileText },
         { to: "/flayer", label: "Buat Flayer", icon: ImageIcon },
-        { to: "/arsip", label: "Arsip Surat", icon: Archive },
+        { to: "/admin", tab: "arsip", label: "Arsip Surat", icon: Archive },
       ],
     },
-    ...(isAdmin
+    ...((isAdmin
       ? [
           {
             title: "Organisasi",
             items: [
-              { to: "/pengurus", label: "Pengurus", icon: Users },
-              { to: "/laporan-rapat", label: "Laporan", icon: BarChart3 },
-              { to: "/pengaturan", label: "Pengaturan", icon: Settings },
+              { to: "/admin", tab: "pengurus", label: "Pengurus", icon: Users },
+              { to: "/admin", tab: "laporan", label: "Laporan", icon: BarChart3 },
+              { to: "/admin", tab: "pengaturan", label: "Pengaturan", icon: Settings },
             ],
           },
         ]
-      : []),
+      : []) satisfies NavGroup[]),
   ];
 
-  // Rute paling spesifik yang menang, supaya /rapat/pengajuan tidak ikut menyalakan /rapat.
-  const activeTo = groups
-    .flatMap((g) => g.items)
-    .filter((n) => pathname === n.to || pathname.startsWith(n.to + "/"))
-    .sort((a, b) => b.to.length - a.to.length)[0]?.to;
+  // Menu paling spesifik yang menang, supaya /rapat/pengajuan tidak ikut menyalakan Daftar Rapat.
+  const items = groups.flatMap((g) => g.items);
+  const active =
+    pathname === "/admin"
+      ? items.find((n) => n.tab === tab)
+      : items
+          .filter((n) => pathname.startsWith(n.tab ? `/${n.tab}/` : n.to))
+          .sort((a, b) => b.to.length - a.to.length)[0];
+  const activeLabel = active?.label;
 
   return (
     <div className="min-h-screen bg-background">
       <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r bg-card lg:flex">
         <Brand />
-        <NavList groups={groups} activeTo={activeTo} />
+        <NavList groups={groups} activeLabel={activeLabel} />
       </aside>
 
       <div className="lg:pl-60">
@@ -150,7 +162,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Pilih halaman yang ingin dibuka
               </SheetDescription>
               <Brand />
-              <NavList groups={groups} activeTo={activeTo} onNavigate={() => setOpen(false)} />
+              <NavList
+                groups={groups}
+                activeLabel={activeLabel}
+                onNavigate={() => setOpen(false)}
+              />
             </SheetContent>
           </Sheet>
 
@@ -256,12 +272,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-type NavItem = { to: string; label: string; icon: LucideIcon };
+type NavItem = { to: string; tab?: AdminTab; label: string; icon: LucideIcon };
 type NavGroup = { title?: string; items: NavItem[] };
 
 function Brand() {
   return (
-    <Link to="/dashboard" className="flex h-14 shrink-0 items-center gap-2.5 border-b px-4">
+    <Link
+      to="/admin"
+      hash="dashboard"
+      activeOptions={{ exact: true, includeHash: true }}
+      className="flex h-14 shrink-0 items-center gap-2.5 border-b px-4"
+    >
       <img src={LOGO_URL} alt="" className="h-8 w-8 object-contain" />
       <span className="text-sm font-bold text-primary">GEN-CB Office</span>
     </Link>
@@ -270,11 +291,11 @@ function Brand() {
 
 function NavList({
   groups,
-  activeTo,
+  activeLabel,
   onNavigate,
 }: {
   groups: NavGroup[];
-  activeTo?: string;
+  activeLabel?: string;
   onNavigate?: () => void;
 }) {
   return (
@@ -287,11 +308,14 @@ function NavList({
           <ul className="space-y-0.5">
             {g.items.map((n) => {
               const Icon = n.icon;
-              const active = n.to === activeTo;
+              const active = n.label === activeLabel;
               return (
-                <li key={n.to}>
+                <li key={n.label}>
                   <Link
                     to={n.to}
+                    hash={n.tab}
+                    activeOptions={{ exact: true, includeHash: true }}
+                    onMouseEnter={() => n.tab && preloadTab(n.tab)}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
@@ -313,6 +337,25 @@ function NavList({
   );
 }
 
+/** Dipasang sekali di root: menunggu sesi, lalu menampilkan kerangka aplikasi. */
+export function AuthGate({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, ready } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (ready && !isAuthenticated) navigate({ to: "/login", replace: true });
+  }, [ready, isAuthenticated, navigate]);
+
+  if (!ready || !isAuthenticated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+        Memuat…
+      </div>
+    );
+  }
+  return <AppShell>{children}</AppShell>;
+}
+
 /** `admin` menutup halaman bagi pengurus biasa. Pembatasan sebenarnya tetap di RLS database. */
 export function RequireAuth({
   children,
@@ -321,37 +364,16 @@ export function RequireAuth({
   children: React.ReactNode;
   admin?: boolean;
 }) {
-  const { isAuthenticated, ready, role } = useAuth();
-  const navigate = useNavigate();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-
-  if (!ready) {
+  const { role } = useAuth();
+  if (admin && role !== "ADMIN") {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="h-8 w-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
+        <h1 className="text-xl font-bold">Khusus Admin</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Akun Anda tidak punya akses ke halaman ini.
+        </p>
       </div>
     );
   }
-
-  if (!isAuthenticated) {
-    if (typeof window !== "undefined") {
-      queueMicrotask(() => navigate({ to: "/login", search: { redirect: pathname } as never }));
-    }
-    return null;
-  }
-
-  if (admin && role !== "ADMIN") {
-    return (
-      <AppShell>
-        <div className="mx-auto max-w-md px-4 py-20 text-center">
-          <h1 className="text-xl font-bold">Khusus Admin</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Akun Anda tidak punya akses ke halaman ini.
-          </p>
-        </div>
-      </AppShell>
-    );
-  }
-
-  return <AppShell>{children}</AppShell>;
+  return children;
 }

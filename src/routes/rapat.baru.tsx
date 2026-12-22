@@ -207,17 +207,12 @@ function BuatRapatPage() {
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="flex items-center gap-3 mb-6">
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/rapat">
+          <Link to="/admin" hash="rapat">
             <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
           </Link>
         </Button>
         <div>
-          <h1 className="text-3xl font-black tracking-tight flex items-center gap-2">
-            <CalendarDays className="h-7 w-7 text-primary" /> Buat Rapat Baru
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Isi formulir rapat internal GEN-CB dan tentukan peserta serta batas absensi.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">Buat rapat</h1>
         </div>
       </div>
 
@@ -355,7 +350,7 @@ function BuatRapatPage() {
                   2. Batas Hadir Normal (On-Time)
                 </Label>
                 <Input type="time" value={onTimeUntil} onChange={(e) => setOnTimeUntil(e.target.value)} />
-                <p className="text-[11px] text-muted-foreground">Scan hingga jam ini tercatat 🟢 HADIR.</p>
+                <p className="text-[11px] text-muted-foreground">Scan hingga jam ini tercatat HADIR.</p>
               </div>
 
               <div className="space-y-1.5">
@@ -363,15 +358,15 @@ function BuatRapatPage() {
                   3. Batas Absensi (Tutup)
                 </Label>
                 <Input type="time" value={attendanceClose} onChange={(e) => setAttendanceClose(e.target.value)} />
-                <p className="text-[11px] text-muted-foreground">Scan sesudah jam ini dianggap 🔴 ALFA.</p>
+                <p className="text-[11px] text-muted-foreground">Scan sesudah jam ini dianggap ALFA.</p>
               </div>
             </div>
 
             <div className="rounded-lg bg-muted/60 p-3 text-xs space-y-1 font-mono text-muted-foreground">
               <div className="font-bold text-foreground">Sistem Aturan Otomatis:</div>
-              <div>• Scan <span className="text-emerald-600 font-bold">{attendanceOpen} – {onTimeUntil}</span> ➔ 🟢 HADIR</div>
-              <div>• Scan <span className="text-amber-600 font-bold">{onTimeUntil} – {attendanceClose}</span> ➔ 🟡 TERLAMBAT</div>
-              <div>• Belum scan setelah <span className="text-rose-600 font-bold">{attendanceClose}</span> & tanpa Izin ➔ 🔴 ALFA</div>
+              <div>• Scan <span className="text-emerald-600 font-bold">{attendanceOpen} – {onTimeUntil}</span> HADIR</div>
+              <div>• Scan <span className="text-amber-600 font-bold">{onTimeUntil} – {attendanceClose}</span> TERLAMBAT</div>
+              <div>• Belum scan setelah <span className="text-rose-600 font-bold">{attendanceClose}</span> & tanpa Izin ALFA</div>
             </div>
           </CardContent>
         </Card>
@@ -475,7 +470,7 @@ function BuatRapatPage() {
 
         {/* Submit */}
         <div className="flex justify-end gap-3">
-          <Button type="button" variant="outline" onClick={() => navigate({ to: "/rapat" })}>
+          <Button type="button" variant="outline" onClick={() => navigate({ to: "/admin", hash: "rapat" })}>
             Batal
           </Button>
           <Button type="submit" disabled={submitting} className="min-w-[180px]">

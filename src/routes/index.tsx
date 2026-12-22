@@ -13,7 +13,11 @@ function Index() {
 
   useEffect(() => {
     if (!ready) return;
-    navigate({ to: isAuthenticated ? "/dashboard" : "/login", replace: true });
+    navigate(
+      isAuthenticated
+        ? { to: "/admin", hash: "dashboard", replace: true }
+        : { to: "/login", replace: true },
+    );
   }, [ready, isAuthenticated, navigate]);
 
   return (

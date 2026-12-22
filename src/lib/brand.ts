@@ -1,6 +1,6 @@
-import logoAsset from "@/assets/logo-gen-cb.asset.json";
+import logo from "@/assets/logo-gen-cb.webp";
 
-export const LOGO_URL = logoAsset.url;
+export const LOGO_URL = logo;
 
 export const LETTER_TYPES = [
   { code: "UND", label: "Surat Undangan" },

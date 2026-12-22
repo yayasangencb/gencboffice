@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -12,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AuthProvider } from "@/lib/auth";
+import { AuthGate } from "@/components/app-shell";
 import { Toaster } from "sonner";
 
 function NotFoundComponent() {
@@ -114,7 +116,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="id">
       <head>
         <HeadContent />
       </head>
@@ -126,13 +128,26 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+const PUBLIC_PATHS = /^\/($|login|verify\/)/;
+
+/** Kerangka menu dipasang sekali di sini, jadi tidak dibuat ulang setiap pindah halaman. */
+function Shell() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  if (PUBLIC_PATHS.test(pathname)) return <Outlet />;
+  return (
+    <AuthGate>
+      <Outlet />
+    </AuthGate>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <Outlet />
+        <Shell />
         <Toaster position="top-right" richColors />
       </AuthProvider>
     </QueryClientProvider>

@@ -700,7 +700,7 @@ function SuratPage() {
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <Button variant="outline" asChild>
-            <Link to="/arsip">Ke arsip</Link>
+            <Link to="/admin" hash="arsip">Ke arsip</Link>
           </Button>
           <Button onClick={startNew}>Buat surat baru</Button>
         </div>
@@ -1140,7 +1140,7 @@ function SuratPage() {
             )}
             <p className="text-xs text-muted-foreground">
               Nama bawaan dan gambar tanda tangan diatur di{" "}
-              <Link to="/pengaturan" className="text-primary underline underline-offset-2">
+              <Link to="/admin" hash="pengaturan" className="text-primary underline underline-offset-2">
                 Pengaturan
               </Link>
               .

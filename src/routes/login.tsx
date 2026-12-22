@@ -22,7 +22,7 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (ready && isAuthenticated) navigate({ to: "/dashboard", replace: true });
+    if (ready && isAuthenticated) navigate({ to: "/admin", hash: "dashboard", replace: true });
   }, [ready, isAuthenticated, navigate]);
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -32,7 +32,7 @@ function LoginPage() {
     setLoading(false);
     if (res.ok) {
       toast.success("Selamat datang di GEN-CB Office");
-      navigate({ to: "/dashboard", replace: true });
+      navigate({ to: "/admin", hash: "dashboard", replace: true });
     } else {
       toast.error(res.error ?? "Login gagal");
     }

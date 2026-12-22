@@ -162,7 +162,7 @@ function DetailUndanganPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <Button variant="ghost" size="sm" asChild className="mb-4">
-        <Link to="/undangan">
+        <Link to="/admin" hash="undangan">
           <ChevronLeft className="h-4 w-4 mr-1" /> Kembali ke Undangan Saya
         </Link>
       </Button>
@@ -171,7 +171,7 @@ function DetailUndanganPage() {
         {/* Header Header Brand */}
         <div className="bg-gradient-to-r from-[#002B7F] via-[#0047B3] to-[#00A3FF] p-6 text-white text-center relative">
           <img src={LOGO_URL} alt="GEN-CB" className="h-16 w-16 mx-auto mb-2 object-contain bg-white/10 rounded-full p-2 backdrop-blur" />
-          <h2 className="text-xl font-black uppercase tracking-wider">UNDANGAN RAPAT RESMI</h2>
+          <h2 className="text-xl font-semibold uppercase tracking-wider">UNDANGAN RAPAT RESMI</h2>
           <p className="text-xs text-white/80">YAYASAN GENERASI CERDAS BERAKSI (GEN-CB)</p>
         </div>
 
@@ -218,7 +218,7 @@ function DetailUndanganPage() {
               <Badge variant="outline" className="text-xs font-semibold text-primary mb-1">
                 {meeting.category}
               </Badge>
-              <h1 className="text-2xl font-black tracking-tight">{meeting.title}</h1>
+              <h1 className="text-2xl font-bold tracking-tight">{meeting.title}</h1>
             </div>
 
             <div className="grid gap-2 text-sm sm:grid-cols-2 text-muted-foreground">
@@ -248,7 +248,7 @@ function DetailUndanganPage() {
           <div className="text-center space-y-4 pt-2">
             <div>
               <div className="text-xs text-muted-foreground">Undangan Terbit Untuk:</div>
-              <div className="text-lg font-black text-foreground">{user?.full_name}</div>
+              <div className="text-lg font-semibold text-foreground">{user?.full_name}</div>
               <div className="text-xs text-muted-foreground">{user?.position} · {user?.divisi || user?.bidang || "Pengurus"}</div>
             </div>
 
@@ -265,7 +265,7 @@ function DetailUndanganPage() {
             </div>
 
             <p className="text-xs text-muted-foreground max-w-md mx-auto leading-relaxed bg-primary/5 p-3 rounded-lg border border-primary/20">
-              💡 <strong>Petunjuk:</strong> Tunjukkan QR Code ini kepada Admin pada saat registrasi kehadiran di lokasi rapat. Status Anda akan tercatat otomatis secara presisi.
+              <strong>Petunjuk:</strong> Tunjukkan QR Code ini kepada Admin pada saat registrasi kehadiran di lokasi rapat. Status Anda akan tercatat otomatis secara presisi.
             </p>
           </div>
         </CardContent>

@@ -183,3 +183,21 @@
   .letter-print > * { break-after: page; }
   .letter-print > *:last-child { break-after: auto; }
 }
+
+/* Editor flayer: penanda bagian yang bisa diubah, tidak ikut ke hasil unduhan. */
+.flyer-edit {
+  cursor: text;
+  outline: 3px solid transparent;
+  outline-offset: 8px;
+}
+.flyer-edit:hover,
+.flyer-edit:focus {
+  outline-color: #ff7a00;
+}
+.flyer-edit:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.45;
+}
+.flyer-pick {
+  cursor: pointer;
+}
