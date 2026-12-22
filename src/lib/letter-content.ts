@@ -53,6 +53,9 @@ export const PAGE = {
   bottom: 262,
 } as const;
 
+/** QR verifikasi di halaman terakhir (mm): di logo samar kanan bawah, di bawah batas isi surat. */
+export const QR_BOX = { size: 22, left: 167.4, top: 263.5 } as const;
+
 export const MM = 96 / 25.4;
 
 export type Run = { text: string; bold: boolean };

@@ -25,7 +25,8 @@ function SettingsPage() {
   const { data, isLoading } = useQuery({ queryKey: ["org"], queryFn: fetchOrganization });
   const [form, setForm] = useState<Organization | null>(null);
 
-  useEffect(() => { if (data) setForm(data); }, [data]);
+  // Hanya sekali, supaya simpan otomatis gambar tidak menimpa isian lain yang belum disimpan.
+  useEffect(() => { if (data) setForm((f) => f ?? data); }, [data]);
 
   const save = useMutation({
     mutationFn: async (patch: Partial<Organization>) => {
@@ -49,11 +50,20 @@ function SettingsPage() {
 
   const upd = (k: keyof Organization, v: string) => setForm({ ...form, [k]: v });
 
+  /** Gambar langsung disimpan begitu dipilih atau dihapus. */
+  const saveImage = async (k: keyof Organization, url: string) => {
+    try {
+      await save.mutateAsync({ [k]: url });
+      setForm((f) => f && { ...f, [k]: url });
+    } catch {
+      // Pesan gagal sudah ditampilkan oleh mutation.
+    }
+  };
+
   const uploadImage = async (k: keyof Organization, f: File | null) => {
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) return toast.error("Ukuran maksimal 2MB");
-    const url = await fileToDataUrl(f);
-    upd(k, url);
+    await saveImage(k, await fileToDataUrl(f));
   };
 
   return (
@@ -100,9 +110,16 @@ function SettingsPage() {
             <Label>Nama Sekretaris</Label>
             <Input value={form.sekretaris_name} onChange={(e) => upd("sekretaris_name", e.target.value)} />
           </div>
-          <ImageField label="TTD Ketua" value={form.ttd_ketua_url} onFile={(f) => uploadImage("ttd_ketua_url", f)} onClear={() => upd("ttd_ketua_url", "")} />
-          <ImageField label="TTD Sekretaris" value={form.ttd_sekretaris_url} onFile={(f) => uploadImage("ttd_sekretaris_url", f)} onClear={() => upd("ttd_sekretaris_url", "")} />
-          <ImageField label="Logo Organisasi (opsional, default: logo GEN-CB)" value={form.logo_url} onFile={(f) => uploadImage("logo_url", f)} onClear={() => upd("logo_url", "")} />
+          <ImageField label="TTD Ketua" value={form.ttd_ketua_url} onFile={(f) => uploadImage("ttd_ketua_url", f)} onClear={() => saveImage("ttd_ketua_url", "")} />
+          <ImageField label="TTD Sekretaris" value={form.ttd_sekretaris_url} onFile={(f) => uploadImage("ttd_sekretaris_url", f)} onClear={() => saveImage("ttd_sekretaris_url", "")} />
+          {((form.ttd_ketua_url && !form.ketua_name.trim()) ||
+            (form.ttd_sekretaris_url && !form.sekretaris_name.trim())) && (
+            <p className="text-sm text-destructive sm:col-span-2">
+              Isi juga nama pemilik TTD lalu klik Simpan Pengaturan. TTD hanya dipasang pada surat
+              yang nama penandatangannya sama.
+            </p>
+          )}
+          <ImageField label="Logo Organisasi (opsional, default: logo GEN-CB)" value={form.logo_url} onFile={(f) => uploadImage("logo_url", f)} onClear={() => saveImage("logo_url", "")} />
         </CardContent>
       </Card>
 

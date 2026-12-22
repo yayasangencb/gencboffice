@@ -82,7 +82,7 @@ import {
   nextNumber,
 } from "@/lib/letter-activities";
 import { codeFromName, parsePastedLetter } from "@/lib/letter-paste";
-import { fetchOrganization } from "@/lib/org";
+import { fetchOrganization, type Organization } from "@/lib/org";
 
 const searchSchema = z.object({
   /** Edit surat dari arsip. */
@@ -145,6 +145,19 @@ const pickSigners = (
   ttd_ketua_url: String(src.ttd_ketua_url ?? ""),
   ttd_sekretaris_url: String(src.ttd_sekretaris_url ?? ""),
 });
+/** Gambar tanda tangan hanya ikut bila namanya sama dengan pengurus di Pengaturan. */
+const signersFor = (org: Organization | undefined, ketua: string, sekretaris: string): Signers => {
+  const same = (a: string, b?: string | null) =>
+    !!a.trim() && a.trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+  return {
+    ketua_name: ketua,
+    sekretaris_name: sekretaris,
+    ttd_ketua_url: same(ketua, org?.ketua_name) ? (org?.ttd_ketua_url ?? "") : "",
+    ttd_sekretaris_url: same(sekretaris, org?.sekretaris_name)
+      ? (org?.ttd_sekretaris_url ?? "")
+      : "",
+  };
+};
 /** Nomor yang sudah melekat pada surat ini. */
 type Reserved = { num: number; year: number; code: string };
 type Draft = {
@@ -163,6 +176,8 @@ type Draft = {
 };
 
 const DRAFT_KEY = "gencb_surat_draft";
+const QR_OPTIONS = { margin: 1, width: 440 };
+const verifyUrlOf = (id: string) => `${window.location.origin}/verify/${id}`;
 
 const emptyDraft = (): Draft => ({
   typeCode: "UND",
@@ -243,6 +258,8 @@ function SuratPage() {
   );
 
   const [qr, setQr] = useState("");
+  /** Id surat baru, ditentukan sebelum disimpan supaya QR sudah tampil di pratinjau. */
+  const [newId, setNewId] = useState<string | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
@@ -348,6 +365,21 @@ function SuratPage() {
     })();
   }, [editId, copyId, kegiatan]);
 
+  useEffect(() => {
+    if (loadState !== "ready" || savedId || editId || qr) return;
+    let cancelled = false;
+    const id = crypto.randomUUID();
+    setNewId(null);
+    QRCode.toDataURL(verifyUrlOf(id), QR_OPTIONS).then((url) => {
+      if (cancelled) return;
+      setNewId(id);
+      setQr(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadState, savedId, editId, qr]);
+
   // Draf surat baru disimpan otomatis di perangkat ini.
   useEffect(() => {
     if (loadState !== "ready" || savedId || editId) return;
@@ -386,17 +418,34 @@ function SuratPage() {
     autoNumber ||
     formatLetterNumber(0, numberCode, new Date(letterDate)).replace(/^000/, "…");
 
+  // Surat baru selalu memakai TTD terbaru dari Pengaturan; surat arsip tetap seperti saat disimpan.
+  const activeSigners = useMemo<Signers>(() => {
+    if (!signers) return pickSigners(org ?? {});
+    return savedId ? signers : signersFor(org, signers.ketua_name, signers.sekretaris_name);
+  }, [signers, savedId, org]);
+
   const letterData = useMemo<LetterData>(
     () => ({
       ...form,
       letter_number: letterNumber,
       letter_date: letterDate,
-      ...(signers ?? pickSigners(org ?? {})),
+      ...activeSigners,
       qr_data_url: qr,
     }),
-    [form, letterNumber, letterDate, org, signers, qr],
+    [form, letterNumber, letterDate, activeSigners, qr],
   );
   const { pages, measurer } = useLetterPages(letterData);
+
+  // TTD yang ada di Pengaturan tetapi belum tampil di surat ini.
+  const signable = signersFor(org, activeSigners.ketua_name, activeSigners.sekretaris_name);
+  const usesKetua = form.ttd_mode !== "tanpa";
+  const usesSekretaris = form.ttd_mode === "sekretaris_ketua";
+  const canAddSignature =
+    (usesKetua && !activeSigners.ttd_ketua_url && !!signable.ttd_ketua_url) ||
+    (usesSekretaris && !activeSigners.ttd_sekretaris_url && !!signable.ttd_sekretaris_url);
+  const nameMismatch =
+    (usesKetua && !activeSigners.ttd_ketua_url && !!org?.ttd_ketua_url) ||
+    (usesSekretaris && !activeSigners.ttd_sekretaris_url && !!org?.ttd_sekretaris_url);
   const placeholders = findPlaceholders(form.perihal, form.isi_surat);
 
   const changeType = (code: string) =>
@@ -417,19 +466,7 @@ function SuratPage() {
     });
   };
 
-  /** Gambar tanda tangan hanya ikut bila namanya sama dengan pengurus di Pengaturan. */
-  const withNames = (ketua: string, sekretaris: string): Signers => {
-    const same = (a: string, b?: string | null) =>
-      !!a.trim() && a.trim().toLowerCase() === (b ?? "").trim().toLowerCase();
-    return {
-      ketua_name: ketua,
-      sekretaris_name: sekretaris,
-      ttd_ketua_url: same(ketua, org?.ketua_name) ? (org?.ttd_ketua_url ?? "") : "",
-      ttd_sekretaris_url: same(sekretaris, org?.sekretaris_name)
-        ? (org?.ttd_sekretaris_url ?? "")
-        : "",
-    };
-  };
+  const withNames = (ketua: string, sekretaris: string) => signersFor(org, ketua, sekretaris);
 
   const applyPaste = () => {
     const before = draft;
@@ -549,9 +586,9 @@ function SuratPage() {
       return null;
     }
 
-    const id = savedId ?? crypto.randomUUID();
-    const verifyUrl = `${window.location.origin}/verify/${id}`;
-    const qrData = await QRCode.toDataURL(verifyUrl, { margin: 1, width: 220 });
+    const id = savedId ?? newId ?? crypto.randomUUID();
+    const verifyUrl = verifyUrlOf(id);
+    const qrData = await QRCode.toDataURL(verifyUrl, QR_OPTIONS);
     const final: LetterData = { ...letterData, letter_number: number, qr_data_url: qrData };
     const row = {
       letter_number: number,
@@ -590,7 +627,10 @@ function SuratPage() {
 
     if (slot && !manual) patch({ reserved: slot });
     setSavedId(id);
-    setSavedSnapshot(snapshot(draft));
+    // Catat TTD yang ikut tersimpan, karena surat arsip tidak lagi mengikuti Pengaturan.
+    const savedSigners = signers && pickSigners(final);
+    patch({ signers: savedSigners });
+    setSavedSnapshot(snapshot({ ...draft, signers: savedSigners }));
     setQr(qrData);
     localStorage.removeItem(DRAFT_KEY);
     queryClient.invalidateQueries({ queryKey: ["letters"] });
@@ -1049,6 +1089,31 @@ function SuratPage() {
                   />
                 )}
               </div>
+            )}
+            {canAddSignature ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  patch({
+                    signers: {
+                      ...activeSigners,
+                      ttd_ketua_url: activeSigners.ttd_ketua_url || signable.ttd_ketua_url,
+                      ttd_sekretaris_url:
+                        activeSigners.ttd_sekretaris_url || signable.ttd_sekretaris_url,
+                    },
+                  })
+                }
+              >
+                Pasang TTD dari Pengaturan
+              </Button>
+            ) : (
+              nameMismatch && (
+                <p className="text-xs text-muted-foreground">
+                  TTD tidak dipasang karena nama di surat berbeda dengan nama di Pengaturan.
+                </p>
+              )
             )}
             {form.ttd_mode === "ketua_mitra" && (
               <>

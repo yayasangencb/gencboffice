@@ -11,6 +11,7 @@ import type { Organization } from "@/lib/org";
 import {
   MM,
   PAGE,
+  QR_BOX,
   addressLine,
   buildBlocks,
   paginate,
@@ -218,8 +219,8 @@ export function LetterSheet({
         <div
           style={{
             position: "absolute",
-            right: PAGE.marginX * MM,
-            top: (PAGE.bottom + 2) * MM,
+            right: (PAGE.width - QR_BOX.left - QR_BOX.size) * MM,
+            top: QR_BOX.top * MM,
             display: "flex",
             alignItems: "center",
             gap: 8,
@@ -236,7 +237,7 @@ export function LetterSheet({
           <img
             src={data.qr_data_url}
             alt="QR verifikasi"
-            style={{ height: 72, width: 72, maxWidth: "none" }}
+            style={{ height: QR_BOX.size * MM, width: QR_BOX.size * MM, maxWidth: "none" }}
           />
         </div>
       )}

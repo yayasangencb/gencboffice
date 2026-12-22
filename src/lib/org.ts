@@ -28,7 +28,7 @@ export async function fetchOrganization(): Promise<Organization> {
     short_name: "GEN-CB",
     address: "",
     phone: "",
-    email: "yayasangencb@gmail.com",
+    email: "",
     website: "",
     logo_url: "",
     ketua_name: "",
@@ -39,11 +39,14 @@ export async function fetchOrganization(): Promise<Organization> {
 }
 
 export async function saveOrganization(id: string, patch: Partial<Organization>) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("organization" as never)
     .update(patch as never)
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw error;
+  // Tanpa hak ubah, database tidak memberi error tetapi juga tidak menyimpan apa pun.
+  if (!data?.length) throw new Error("Pengaturan tidak tersimpan. Masuk ulang sebagai Admin.");
 }
 
 export function fileToDataUrl(file: File): Promise<string> {

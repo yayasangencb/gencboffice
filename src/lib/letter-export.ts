@@ -3,6 +3,7 @@ import {
   BorderStyle,
   Document,
   Footer,
+  FrameAnchorType,
   Header,
   HorizontalPositionRelativeFrom,
   ImageRun,
@@ -21,7 +22,7 @@ import {
   WidthType,
 } from "docx";
 import { formatIdDate } from "@/lib/brand";
-import { PAGE, addressLine, buildBlocks, type LetterData } from "@/lib/letter-content";
+import { PAGE, QR_BOX, addressLine, buildBlocks, type LetterData } from "@/lib/letter-content";
 import type { Organization } from "@/lib/org";
 import headerImg from "@/assets/letter-header.png";
 import footerImg from "@/assets/letter-footer.png";
@@ -332,21 +333,45 @@ export async function generateLetterDocx(data: LetterData): Promise<Blob> {
   }
 
   if (qr) {
+    // Posisi tetap terhadap halaman, sama dengan pratinjau: di logo samar kanan bawah halaman terakhir.
     children.push(
       new Paragraph({
+        frame: {
+          type: "absolute",
+          position: { x: twip(QR_BOX.left - 47), y: twip(QR_BOX.top + 7) },
+          width: twip(45),
+          height: twip(9),
+          anchor: { horizontal: FrameAnchorType.PAGE, vertical: FrameAnchorType.PAGE },
+        },
         alignment: AlignmentType.RIGHT,
-        spacing: { before: 120, after: 0 },
+        children: ["Pindai untuk memverifikasi", "keabsahan surat ini"].map(
+          (text, i) =>
+            new TextRun({
+              text,
+              break: i,
+              size: 15,
+              color: "444444",
+              font: "Times New Roman",
+            }),
+        ),
+      }),
+      new Paragraph({
+        spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT },
         children: [
-          new TextRun({
-            text: "Pindai untuk memverifikasi keabsahan surat ini  ",
-            size: 15,
-            color: "444444",
-            font: "Times New Roman",
-          }),
           new ImageRun({
             type: "png",
             data: dataUrlBytes(qr.png),
-            transformation: { width: 60, height: 60 },
+            transformation: { width: px(QR_BOX.size), height: px(QR_BOX.size) },
+            floating: {
+              horizontalPosition: {
+                relative: HorizontalPositionRelativeFrom.PAGE,
+                offset: emu(QR_BOX.left),
+              },
+              verticalPosition: {
+                relative: VerticalPositionRelativeFrom.PAGE,
+                offset: emu(QR_BOX.top),
+              },
+            },
           }),
         ],
       }),
