@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
   Bold,
   ChevronDown,
+  ClipboardPaste,
   FileDown,
   FilePlus2,
   List,
@@ -22,6 +23,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { RequireAuth } from "@/components/app-shell";
+import { ActivityDialog, useActivities } from "@/components/letter-activities";
 import { LetterPages, LetterSheet, useLetterPages } from "@/components/letter-preview";
 import {
   AlertDialog,
@@ -34,6 +36,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,7 +63,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { generateLetterContent } from "@/lib/ai.functions";
-import { LETTER_TYPES, dayName, formatLetterNumber, todayISO } from "@/lib/brand";
+import { LETTER_TYPES, dayName, formatIdDate, formatLetterNumber, todayISO } from "@/lib/brand";
 import {
   LETTER_TEMPLATES,
   PAGE_BREAK,
@@ -63,7 +73,15 @@ import {
   type SignMode,
 } from "@/lib/letter-content";
 import { downloadBlob, generateLetterDocx, generateLetterPdf } from "@/lib/letter-export";
-import { reserveLetterNumber } from "@/lib/letter-number.functions";
+import {
+  GENERAL_CODE,
+  cleanCode,
+  codeOf,
+  fetchNumberedLetters,
+  isLegacyCode,
+  nextNumber,
+} from "@/lib/letter-activities";
+import { codeFromName, parsePastedLetter } from "@/lib/letter-paste";
 import { fetchOrganization } from "@/lib/org";
 
 const searchSchema = z.object({
@@ -71,6 +89,8 @@ const searchSchema = z.object({
   id: z.string().optional(),
   /** Buat surat baru dengan menyalin surat di arsip. */
   salin: z.string().optional(),
+  /** Surat baru untuk kode kegiatan ini. */
+  kegiatan: z.string().optional(),
 });
 
 export const Route = createFileRoute("/surat/")({
@@ -100,6 +120,8 @@ const DEFAULT_FORM = {
     "Demikian surat ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.",
   jabatan: "Ketua",
   judul: "",
+  judul_atas: "",
+  kode_nomor: GENERAL_CODE,
   ttd_mode: "sekretaris_ketua" as SignMode,
   mitra_instansi: "",
   mitra_jabatan: "",
@@ -110,13 +132,33 @@ const DEFAULT_FORM = {
 };
 
 type Form = typeof DEFAULT_FORM;
-type Reserved = { num: number; year: number };
+type Signers = Pick<
+  LetterData,
+  "ketua_name" | "sekretaris_name" | "ttd_ketua_url" | "ttd_sekretaris_url"
+>;
+
+const pickSigners = (
+  src: { [K in keyof Signers]?: unknown } | Record<string, unknown>,
+): Signers => ({
+  ketua_name: String(src.ketua_name ?? ""),
+  sekretaris_name: String(src.sekretaris_name ?? ""),
+  ttd_ketua_url: String(src.ttd_ketua_url ?? ""),
+  ttd_sekretaris_url: String(src.ttd_sekretaris_url ?? ""),
+});
+/** Nomor yang sudah melekat pada surat ini. */
+type Reserved = { num: number; year: number; code: string };
 type Draft = {
   typeCode: string;
+  /** false = mengikuti tanggal hari ini sampai surat disimpan. */
+  manualDate: boolean;
   letterDate: string;
+  /** true = pengguna mengetik nomor sendiri di customLetterNumber. */
+  manualNumber: boolean;
   customLetterNumber: string;
   reserved: Reserved | null;
   aiPrompt: string;
+  /** null = ikut pengurus di Pengaturan. Terisi = nama khusus surat ini, atau yang tercatat di arsip. */
+  signers: Signers | null;
   form: Form;
 };
 
@@ -124,10 +166,13 @@ const DRAFT_KEY = "gencb_surat_draft";
 
 const emptyDraft = (): Draft => ({
   typeCode: "UND",
+  manualDate: false,
   letterDate: todayISO(),
+  manualNumber: false,
   customLetterNumber: "",
   reserved: null,
   aiPrompt: "",
+  signers: null,
   form: DEFAULT_FORM,
 });
 
@@ -137,7 +182,13 @@ function readDraft(): Draft | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Draft>;
     // Draf versi lama belum punya semua kolom.
-    return { ...emptyDraft(), ...parsed, form: { ...DEFAULT_FORM, ...parsed.form } };
+    return {
+      ...emptyDraft(),
+      manualNumber: !!parsed.customLetterNumber,
+      ...parsed,
+      letterDate: (parsed.manualDate && parsed.letterDate) || todayISO(),
+      form: { ...DEFAULT_FORM, ...parsed.form },
+    };
   } catch {
     return null;
   }
@@ -145,7 +196,13 @@ function readDraft(): Draft | null {
 
 /** Bagian yang ikut tersimpan ke arsip; dipakai untuk mendeteksi perubahan. */
 const snapshot = (d: Draft) =>
-  JSON.stringify([d.typeCode, d.letterDate, d.customLetterNumber, Object.entries(d.form).sort()]);
+  JSON.stringify([
+    d.typeCode,
+    d.letterDate,
+    d.manualNumber ? d.customLetterNumber : null,
+    d.signers,
+    Object.entries(d.form).sort(),
+  ]);
 
 const yearOf = (iso: string) => Number(iso.slice(0, 4));
 
@@ -157,7 +214,7 @@ const SIGN_MODES: { value: SignMode; label: string }[] = [
 ];
 
 function SuratPage() {
-  const { id: editId, salin: copyId } = Route.useSearch();
+  const { id: editId, salin: copyId, kegiatan } = Route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: org, isError: orgError } = useQuery({
@@ -165,10 +222,19 @@ function SuratPage() {
     queryFn: fetchOrganization,
   });
   const genAI = useServerFn(generateLetterContent);
-  const reserve = useServerFn(reserveLetterNumber);
+  const { activities, letters, tableMissing } = useActivities();
 
   const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const { typeCode, letterDate, customLetterNumber, reserved, aiPrompt, form } = draft;
+  const {
+    typeCode,
+    letterDate,
+    manualNumber,
+    customLetterNumber,
+    reserved,
+    aiPrompt,
+    signers,
+    form,
+  } = draft;
   const patch = useCallback((p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p })), []);
   const upd = useCallback(
     <K extends keyof Form>(k: K, v: Form[K]) =>
@@ -177,6 +243,9 @@ function SuratPage() {
   );
 
   const [qr, setQr] = useState("");
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
   const [savedId, setSavedId] = useState<string | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
@@ -191,13 +260,22 @@ function SuratPage() {
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    const key = editId ? `id:${editId}` : copyId ? `salin:${copyId}` : "draft";
+    const key = editId ? `id:${editId}` : copyId ? `salin:${copyId}` : `draft:${kegiatan ?? ""}`;
     // Setelah surat baru disimpan, URL berubah ke ?id=… tetapi isinya sudah ada di layar.
     if (loadedKey.current === key) return;
     loadedKey.current = key;
 
-    if (key === "draft") {
-      setDraft(readDraft() ?? emptyDraft());
+    if (!editId && !copyId) {
+      const stored = readDraft() ?? emptyDraft();
+      setDraft(
+        kegiatan
+          ? {
+              ...stored,
+              manualNumber: false,
+              form: { ...stored.form, kode_nomor: cleanCode(kegiatan) || GENERAL_CODE },
+            }
+          : stored,
+      );
       setSavedId(null);
       setSavedSnapshot(null);
       setQr("");
@@ -231,13 +309,20 @@ function SuratPage() {
       if (editId) {
         const number = String(row.letter_number || "");
         const num = Number(row.number_int) || 0;
-        const isAuto = num > 0 && number === formatLetterNumber(num, type, new Date(date));
+        const code = codeOf(number);
+        const isAuto =
+          num > 0 && !!code && number === formatLetterNumber(num, code, new Date(date));
+        if (code) loadedForm.kode_nomor = code;
+        const recorded = pickSigners(row);
         const next: Draft = {
           ...emptyDraft(),
           typeCode: type,
+          manualDate: true,
           letterDate: date,
+          manualNumber: !isAuto,
           customLetterNumber: isAuto ? "" : number,
-          reserved: isAuto ? { num, year: Number(row.year) || yearOf(date) } : null,
+          reserved: isAuto ? { num, year: Number(row.year) || yearOf(date), code } : null,
+          signers: recorded.ketua_name || recorded.sekretaris_name ? recorded : null,
           form: loadedForm,
         };
         setDraft(next);
@@ -246,6 +331,8 @@ function SuratPage() {
         setQr(String(row.qr_data || ""));
       } else {
         const previous = readDraft();
+        const code = codeOf(String(row.letter_number || ""));
+        loadedForm.kode_nomor = code && !isLegacyCode(code) ? code : GENERAL_CODE;
         setDraft({ ...emptyDraft(), typeCode: type, form: loadedForm });
         setSavedId(null);
         setSavedSnapshot(null);
@@ -259,13 +346,24 @@ function SuratPage() {
       }
       setLoadState("ready");
     })();
-  }, [editId, copyId]);
+  }, [editId, copyId, kegiatan]);
 
   // Draf surat baru disimpan otomatis di perangkat ini.
   useEffect(() => {
     if (loadState !== "ready" || savedId || editId) return;
     localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
   }, [loadState, savedId, editId, draft]);
+
+  // Tab yang dibiarkan terbuka melewati tengah malam tetap memakai tanggal hari ini.
+  useEffect(() => {
+    if (savedId) return;
+    const refresh = () =>
+      setDraft((d) =>
+        d.manualDate || d.letterDate === todayISO() ? d : { ...d, letterDate: todayISO() },
+      );
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [savedId]);
 
   const dirty = snapshot(draft) !== savedSnapshot;
   const hasContent = !!(form.isi_surat.trim() || form.perihal.trim());
@@ -278,27 +376,25 @@ function SuratPage() {
   }, [savedId, dirty]);
 
   const year = yearOf(letterDate);
-  const activeReserved = reserved && reserved.year === year ? reserved : null;
-  const autoNumber = activeReserved
-    ? formatLetterNumber(activeReserved.num, typeCode, new Date(letterDate))
-    : null;
+  const numberCode = form.kode_nomor || GENERAL_CODE;
+  const activeReserved =
+    reserved && reserved.year === year && reserved.code === numberCode ? reserved : null;
+  const autoNum = activeReserved?.num ?? (letters && nextNumber(letters, numberCode, year));
+  const autoNumber = autoNum ? formatLetterNumber(autoNum, numberCode, new Date(letterDate)) : null;
   const letterNumber =
-    customLetterNumber.trim() ||
+    (manualNumber && customLetterNumber.trim()) ||
     autoNumber ||
-    formatLetterNumber(0, typeCode, new Date(letterDate)).replace(/^000/, "…");
+    formatLetterNumber(0, numberCode, new Date(letterDate)).replace(/^000/, "…");
 
   const letterData = useMemo<LetterData>(
     () => ({
       ...form,
       letter_number: letterNumber,
       letter_date: letterDate,
-      ketua_name: org?.ketua_name ?? "",
-      sekretaris_name: org?.sekretaris_name ?? "",
-      ttd_ketua_url: org?.ttd_ketua_url ?? "",
-      ttd_sekretaris_url: org?.ttd_sekretaris_url ?? "",
+      ...(signers ?? pickSigners(org ?? {})),
       qr_data_url: qr,
     }),
-    [form, letterNumber, letterDate, org, qr],
+    [form, letterNumber, letterDate, org, signers, qr],
   );
   const { pages, measurer } = useLetterPages(letterData);
   const placeholders = findPlaceholders(form.perihal, form.isi_surat);
@@ -318,6 +414,62 @@ function SuratPage() {
       action: before.isi_surat.trim()
         ? { label: "Urungkan", onClick: () => patch({ form: before }) }
         : undefined,
+    });
+  };
+
+  /** Gambar tanda tangan hanya ikut bila namanya sama dengan pengurus di Pengaturan. */
+  const withNames = (ketua: string, sekretaris: string): Signers => {
+    const same = (a: string, b?: string | null) =>
+      !!a.trim() && a.trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+    return {
+      ketua_name: ketua,
+      sekretaris_name: sekretaris,
+      ttd_ketua_url: same(ketua, org?.ketua_name) ? (org?.ttd_ketua_url ?? "") : "",
+      ttd_sekretaris_url: same(sekretaris, org?.sekretaris_name)
+        ? (org?.ttd_sekretaris_url ?? "")
+        : "",
+    };
+  };
+
+  const applyPaste = () => {
+    const before = draft;
+    const p = parsePastedLetter(pasteText);
+    const form: Form = { ...DEFAULT_FORM, ...p.form };
+    // Pakai kegiatan yang sudah terdaftar bila disebut di surat, selain itu kode umum.
+    const partnerCode = codeFromName(form.mitra_instansi);
+    const words = form.perihal.toUpperCase().split(/[^A-Z0-9-]+/);
+    form.kode_nomor = savedId
+      ? before.form.kode_nomor
+      : (activities.find((a) => a.code === partnerCode || words.includes(a.code))?.code ??
+        GENERAL_CODE);
+    // Tata letak pilihan pengguna tidak ikut diatur ulang.
+    form.kop_semua = before.form.kop_semua;
+    form.font_size = before.form.font_size;
+    form.line_height = before.form.line_height;
+    setDraft((d) => ({
+      ...d,
+      form,
+      signers:
+        p.ketua || p.sekretaris
+          ? withNames(p.ketua || letterData.ketua_name, p.sekretaris || letterData.sekretaris_name)
+          : d.signers,
+      // Surat yang sudah ada di arsip mempertahankan jenis, nomor, dan tanggalnya.
+      ...(savedId
+        ? {}
+        : {
+            typeCode: p.typeCode,
+            manualDate: !!p.letterDate,
+            letterDate: p.letterDate || todayISO(),
+            manualNumber: !!p.letterNumber,
+            customLetterNumber: p.letterNumber,
+          }),
+    }));
+    setPasteOpen(false);
+    setPasteText("");
+    toast.success("Surat sudah dipilah ke formulir", {
+      description: p.notes.length ? `Periksa: ${p.notes.join("; ")}.` : undefined,
+      duration: 12_000,
+      action: { label: "Urungkan", onClick: () => setDraft(before) },
     });
   };
 
@@ -353,21 +505,6 @@ function SuratPage() {
     }
   };
 
-  /** Mengambil nomor urut berikutnya, melewati nomor yang sudah dipakai manual di arsip. */
-  const takeNumber = async (): Promise<Reserved> => {
-    const { data, error } = await supabase
-      .from("letters" as never)
-      .select("number_int")
-      .eq("year" as never, year as never);
-    if (error) throw error;
-    const used = new Set((data as unknown as { number_int: number }[]).map((r) => r.number_int));
-    for (let i = 0; i < 50; i++) {
-      const { number } = await reserve({ data: { year } });
-      if (!used.has(number)) return { num: number, year };
-    }
-    throw new Error("Nomor otomatis tidak ditemukan. Isi nomor surat secara manual.");
-  };
-
   /** Menyimpan bila ada perubahan. Mengembalikan data final, atau null bila gagal. */
   const save = async (): Promise<LetterData | null> => {
     if (!org) {
@@ -388,13 +525,17 @@ function SuratPage() {
     }
     if (savedId && !dirty) return letterData;
 
-    const manual = customLetterNumber.trim();
+    const manual = manualNumber ? customLetterNumber.trim() : "";
+    if (manualNumber && !manual) {
+      toast.error("Isi nomor surat, atau pilih Otomatis");
+      return null;
+    }
     let slot = activeReserved;
     if (!manual && !slot) {
-      slot = await takeNumber();
-      patch({ reserved: slot });
+      const num = nextNumber(await fetchNumberedLetters(), numberCode, year);
+      slot = { num, year, code: numberCode };
     }
-    const number = manual || formatLetterNumber(slot!.num, typeCode, new Date(letterDate));
+    const number = manual || formatLetterNumber(slot!.num, numberCode, new Date(letterDate));
 
     const { data: clash, error: clashError } = await supabase
       .from("letters" as never)
@@ -430,10 +571,7 @@ function SuratPage() {
       tempat: form.tempat,
       penutup: form.penutup,
       jabatan: form.jabatan,
-      ketua_name: org.ketua_name,
-      sekretaris_name: org.sekretaris_name,
-      ttd_ketua_url: org.ttd_ketua_url,
-      ttd_sekretaris_url: org.ttd_sekretaris_url,
+      ...pickSigners(final),
       payload: final,
       qr_data: qrData,
       verify_url: verifyUrl,
@@ -445,11 +583,12 @@ function SuratPage() {
     if (error) {
       throw new Error(
         error.code === "23505"
-          ? `Nomor ${number} baru saja dipakai surat lain. Simpan ulang dengan nomor lain.`
+          ? `Nomor ${number} baru saja dipakai surat lain. ${manual ? "Gunakan nomor lain" : "Klik Simpan lagi untuk nomor berikutnya"}.`
           : error.message,
       );
     }
 
+    if (slot && !manual) patch({ reserved: slot });
     setSavedId(id);
     setSavedSnapshot(snapshot(draft));
     setQr(qrData);
@@ -503,7 +642,7 @@ function SuratPage() {
 
   const startNew = () => {
     localStorage.removeItem(DRAFT_KEY);
-    loadedKey.current = "draft";
+    loadedKey.current = "draft:";
     setDraft(emptyDraft());
     setSavedId(null);
     setSavedSnapshot(null);
@@ -599,6 +738,20 @@ function SuratPage() {
           className={`divide-y bg-card lg:block lg:overflow-y-auto lg:border-r ${mobileView === "form" ? "" : "hidden"}`}
           aria-busy={loadState === "loading"}
         >
+          <div className="px-4 py-4 md:px-6">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => setPasteOpen(true)}
+            >
+              <ClipboardPaste className="h-4 w-4" /> Tempel surat utuh
+            </Button>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Sudah punya teksnya di Word atau WhatsApp? Tempel semua, kolom terisi sendiri.
+            </p>
+          </div>
+
           <Section title="Identitas surat">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Jenis surat">
@@ -617,28 +770,95 @@ function SuratPage() {
                   </Select>
                 )}
               </Field>
-              <Field label="Tanggal surat">
+              <Field label="Kegiatan">
                 {(id) => (
-                  <Input
-                    id={id}
-                    type="date"
-                    value={letterDate}
-                    onChange={(e) => e.target.value && patch({ letterDate: e.target.value })}
-                  />
+                  <Select
+                    value={numberCode}
+                    disabled={manualNumber}
+                    onValueChange={(v) =>
+                      v === "+" ? setActivityOpen(true) : upd("kode_nomor", v)
+                    }
+                  >
+                    <SelectTrigger id={id}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(activities.some((a) => a.code === numberCode)
+                        ? activities
+                        : [...activities, { code: numberCode, name: "" }]
+                      ).map((a) => (
+                        <SelectItem key={a.code} value={a.code}>
+                          {a.name ? `${a.code} · ${a.name}` : a.code}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="+">Kegiatan baru…</SelectItem>
+                    </SelectContent>
+                  </Select>
                 )}
               </Field>
             </div>
+            <Field label="Tanggal surat">
+              {(id) => (
+                <div className="flex flex-wrap gap-2">
+                  <ModeToggle
+                    label="Cara mengisi tanggal"
+                    manual={draft.manualDate}
+                    onChange={(manual) =>
+                      patch({ manualDate: manual, ...(manual ? {} : { letterDate: todayISO() }) })
+                    }
+                  />
+                  {draft.manualDate ? (
+                    <Input
+                      id={id}
+                      type="date"
+                      className="min-w-40 flex-1"
+                      value={letterDate}
+                      onChange={(e) => e.target.value && patch({ letterDate: e.target.value })}
+                    />
+                  ) : (
+                    <Input
+                      id={id}
+                      readOnly
+                      className="min-w-40 flex-1 bg-muted text-muted-foreground"
+                      value={formatIdDate(letterDate)}
+                    />
+                  )}
+                </div>
+              )}
+            </Field>
             <Field
               label="Nomor surat"
-              hint="Kosongkan agar nomor urut diambil otomatis saat disimpan."
+              hint={
+                manualNumber
+                  ? "Ketik nomor lengkap. Nomor yang sudah dipakai akan ditolak."
+                  : activeReserved
+                    ? "Nomor ini sudah menjadi milik surat ini."
+                    : `Nomor berikutnya untuk ${numberCode}, dipastikan saat surat disimpan.`
+              }
             >
               {(id) => (
-                <Input
-                  id={id}
-                  value={customLetterNumber}
-                  onChange={(e) => patch({ customLetterNumber: e.target.value })}
-                  placeholder={autoNumber ?? "Otomatis"}
-                />
+                <div className="flex flex-wrap gap-2">
+                  <ModeToggle
+                    label="Cara penomoran"
+                    manual={manualNumber}
+                    onChange={(manual) =>
+                      patch({
+                        manualNumber: manual,
+                        // Mulai dari nomor otomatis supaya tinggal diubah angkanya.
+                        customLetterNumber:
+                          customLetterNumber || (manual ? (autoNumber ?? "") : ""),
+                      })
+                    }
+                  />
+                  <Input
+                    id={id}
+                    className="min-w-64 flex-1 read-only:bg-muted read-only:text-muted-foreground"
+                    readOnly={!manualNumber}
+                    value={manualNumber ? customLetterNumber : (autoNumber ?? "")}
+                    onChange={(e) => patch({ customLetterNumber: e.target.value })}
+                    placeholder={manualNumber ? "001/UND/GEN-CB/I/2026" : "Otomatis"}
+                  />
+                </div>
               )}
             </Field>
             <TextField
@@ -647,6 +867,14 @@ function SuratPage() {
               onChange={(v) => upd("perihal", v)}
               placeholder="Undangan Rapat Koordinasi"
             />
+            {!isTitled && (
+              <TextField
+                label="Judul di tengah (opsional)"
+                value={form.judul_atas}
+                onChange={(v) => upd("judul_atas", v)}
+                placeholder="SURAT PENAWARAN KERJA SAMA"
+              />
+            )}
             <div className="grid grid-cols-2 gap-3">
               {!isTitled && (
                 <TextField
@@ -802,11 +1030,25 @@ function SuratPage() {
               )}
             </Field>
             {form.ttd_mode !== "tanpa" && (
-              <TextField
-                label="Jabatan penanda tangan GEN-CB"
-                value={form.jabatan}
-                onChange={(v) => upd("jabatan", v)}
-              />
+              <div className="grid grid-cols-2 gap-3">
+                <TextField
+                  label="Jabatan GEN-CB"
+                  value={form.jabatan}
+                  onChange={(v) => upd("jabatan", v)}
+                />
+                <TextField
+                  label="Nama ketua"
+                  value={letterData.ketua_name}
+                  onChange={(v) => patch({ signers: withNames(v, letterData.sekretaris_name) })}
+                />
+                {form.ttd_mode === "sekretaris_ketua" && (
+                  <TextField
+                    label="Nama sekretaris"
+                    value={letterData.sekretaris_name}
+                    onChange={(v) => patch({ signers: withNames(letterData.ketua_name, v) })}
+                  />
+                )}
+              </div>
             )}
             {form.ttd_mode === "ketua_mitra" && (
               <>
@@ -832,7 +1074,7 @@ function SuratPage() {
               </>
             )}
             <p className="text-xs text-muted-foreground">
-              Nama dan gambar tanda tangan pengurus diambil dari{" "}
+              Nama bawaan dan gambar tanda tangan diatur di{" "}
               <Link to="/pengaturan" className="text-primary underline underline-offset-2">
                 Pengaturan
               </Link>
@@ -965,6 +1207,43 @@ function SuratPage() {
           document.body,
         )}
 
+      <ActivityDialog
+        open={activityOpen}
+        existing={activities}
+        tableMissing={tableMissing}
+        onClose={() => setActivityOpen(false)}
+        onSaved={(a) => upd("kode_nomor", a.code)}
+      />
+
+      <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Tempel surat utuh</DialogTitle>
+            <DialogDescription>
+              Dari judul sampai tanda tangan. Kata-katanya tidak diubah, hanya dipilah dan
+              dirapikan.
+              {hasContent && " Isian yang sekarang akan diganti."}
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            autoFocus
+            rows={14}
+            aria-label="Teks surat utuh"
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+            className="max-h-[55vh]"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPasteOpen(false)}>
+              Batal
+            </Button>
+            <Button disabled={pasteText.trim().length < 40} onClick={applyPaste}>
+              Pilah ke formulir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog open={confirmNew} onOpenChange={setConfirmNew}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -1053,6 +1332,36 @@ function TextField({
         />
       )}
     </Field>
+  );
+}
+
+function ModeToggle({
+  label,
+  manual,
+  onChange,
+}: {
+  label: string;
+  manual: boolean;
+  onChange: (manual: boolean) => void;
+}) {
+  return (
+    <div className="flex rounded-md border p-0.5" role="group" aria-label={label}>
+      {[false, true].map((m) => (
+        <button
+          key={String(m)}
+          type="button"
+          aria-pressed={manual === m}
+          onClick={() => onChange(m)}
+          className={`rounded px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-ring ${
+            manual === m
+              ? "bg-primary font-semibold text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {m ? "Manual" : "Otomatis"}
+        </button>
+      ))}
+    </div>
   );
 }
 

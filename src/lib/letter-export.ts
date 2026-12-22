@@ -198,7 +198,7 @@ export async function generateLetterDocx(data: LetterData): Promise<Blob> {
                 indent: { left: indent * (b.level + 1), hanging: indent },
                 tabStops: [{ type: "left" as const, position: indent * (b.level + 1) }],
               }
-            : {}),
+            : { indent: { left: indent * b.level } }),
           children: [
             ...(b.kind === "list" ? [run(`${b.marker}\t`)] : []),
             ...b.runs.map((r) => run(r.text, r.bold)),
@@ -220,6 +220,12 @@ export async function generateLetterDocx(data: LetterData): Promise<Blob> {
           );
         }
       } else {
+        if (data.judul_atas) {
+          children.push(
+            p(data.judul_atas, { align: AlignmentType.CENTER, bold: true }),
+            spacer(14),
+          );
+        }
         const right = twip(62);
         const label = pxToTwip(76);
         const colon = pxToTwip(14);
@@ -243,8 +249,7 @@ export async function generateLetterDocx(data: LetterData): Promise<Blob> {
           children.push(p("Kepada Yth.", { gap: 18 }));
           if (data.kepada) children.push(p(data.kepada, { bold: true }));
           if (data.instansi) children.push(p(data.instansi, { bold: !data.kepada }));
-          if (data.alamat)
-            children.push(p("di"), p(addressLine(data.alamat), { indent: pxToTwip(26) }));
+          if (data.alamat) children.push(p(`di ${addressLine(data.alamat)}`));
         }
       }
     } else if (b.type === "event") {

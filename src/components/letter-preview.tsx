@@ -265,7 +265,7 @@ function TextView({ block }: { block: TextBlock }) {
   const isList = block.kind === "list";
   const base = block.level * INDENT;
   return (
-    <div style={{ position: "relative", paddingLeft: isList ? base + INDENT : 0 }}>
+    <div style={{ position: "relative", paddingLeft: isList ? base + INDENT : base }}>
       {isList && !block.continued && (
         <span style={{ position: "absolute", left: base, top: 0 }}>{block.marker}</span>
       )}
@@ -307,6 +307,11 @@ function LetterOpening({ data }: { data: LetterData }) {
   ];
   return (
     <>
+      {data.judul_atas && (
+        <div style={{ textAlign: "center", fontWeight: 700, marginBottom: 14 }}>
+          {data.judul_atas}
+        </div>
+      )}
       <div style={{ display: "flex", justifyContent: "space-between", gap: 24 }}>
         <table style={{ borderCollapse: "collapse" }}>
           <tbody>
@@ -328,12 +333,7 @@ function LetterOpening({ data }: { data: LetterData }) {
           {data.instansi && (
             <div style={{ fontWeight: data.kepada ? 400 : 700 }}>{data.instansi}</div>
           )}
-          {data.alamat && (
-            <>
-              <div>di</div>
-              <div style={{ paddingLeft: INDENT }}>{addressLine(data.alamat)}</div>
-            </>
-          )}
+          {data.alamat && <div>di {addressLine(data.alamat)}</div>}
         </div>
       )}
     </>

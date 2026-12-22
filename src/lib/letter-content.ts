@@ -25,7 +25,11 @@ export type LetterData = {
   // Kolom di bawah hanya ada di payload, jadi bisa kosong pada arsip lama.
   /** Terisi = format berjudul di tengah (SURAT TUGAS, dst). Kosong = surat biasa dengan Kepada Yth. */
   judul?: string;
+  /** Judul di tengah atas untuk surat biasa yang tetap memakai Kepada Yth. */
+  judul_atas?: string;
   salam_pembuka?: string;
+  /** Kode kegiatan pada nomor surat (EXT, MTQ). */
+  kode_nomor?: string;
   ttd_mode?: SignMode;
   mitra_instansi?: string;
   mitra_jabatan?: string;
@@ -83,9 +87,9 @@ export function parseRuns(text: string): Run[] {
     );
 }
 
-const HEADING = /^[IVX]+\.\s+[^a-z]+$/;
-const NUMBERED = /^(\d{1,2}[.)]|[a-z][.)])\s+(.+)$/;
-const BULLET = /^(?:[•●◦▪\-–*]|o)\s+(.+)$/;
+export const HEADING = /^[IVX]+\.\s+[^a-z]+$/;
+export const NUMBERED = /^(\d{1,2}[.)]|[a-z][.)])\s+(.+)$/;
+export const BULLET = /^(?:[•●◦▪\-–*]|o)\s+(.+)$/;
 
 /** Mengubah teks isi surat menjadi blok: judul bagian, daftar bernomor, poin, dan paragraf. */
 export function parseBody(text: string): Block[] {
@@ -145,6 +149,26 @@ export function parseBody(text: string): Block[] {
       blocks.push({ type: "text", kind: "paragraph", level: 0, runs: parseRuns(line), gap });
     }
   }
+
+  // Poin berjudul ("1. Izin Lahan" lalu paragraf penjelas): paragrafnya menjorok sejajar judul.
+  let explained = false;
+  blocks.forEach((b, i) => {
+    const prev = blocks[i - 1];
+    const next = blocks[i + 1];
+    if (b.type !== "text" || b.kind === "heading") {
+      explained = false;
+      return;
+    }
+    if (b.kind !== "paragraph") return;
+    const underItem =
+      !b.gap && prev?.type === "text" && prev.kind === "list" && /^\d/.test(prev.marker ?? "");
+    const nextIsSecond =
+      next?.type === "text" && next.kind === "list" && /^2[.)]$/.test(next.marker ?? "");
+    if (underItem && (explained || nextIsSecond)) {
+      b.level = 1;
+      explained = true;
+    } else explained = false;
+  });
 
   // Judul poin ("1. Perawatan Jalan") jangan terpisah dari rinciannya.
   blocks.forEach((b, i) => {

@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { RequireAuth } from "@/components/app-shell";
+import { ActivityList } from "@/components/letter-activities";
+import { codeOf } from "@/lib/letter-activities";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -57,6 +59,7 @@ function ArsipPage() {
   const [q, setQ] = useState("");
   const [type, setType] = useState("ALL");
   const [date, setDate] = useState("");
+  const [activity, setActivity] = useState("");
   const [selectedDetail, setSelectedDetail] = useState<LetterRow | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -88,6 +91,7 @@ function ArsipPage() {
   const filtered = useMemo(() => {
     const rows = data ?? [];
     return rows.filter((r) => {
+      if (activity && codeOf(r.letter_number) !== activity) return false;
       if (type !== "ALL" && r.letter_type !== type) return false;
       if (date && r.letter_date !== date) return false;
       if (q) {
@@ -101,7 +105,7 @@ function ArsipPage() {
       }
       return true;
     });
-  }, [data, q, type, date]);
+  }, [data, q, type, date, activity]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
@@ -116,6 +120,8 @@ function ArsipPage() {
           </Link>
         </Button>
       </div>
+
+      <ActivityList selected={activity} onSelect={setActivity} />
 
       <Card className="mb-4">
         <CardContent className="grid gap-3 pt-4 md:grid-cols-[1fr_180px_180px]">
@@ -138,16 +144,16 @@ function ArsipPage() {
         <div className="p-10 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
       ) : filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed p-16 text-center text-muted-foreground">
-          Belum ada surat yang tersimpan.
+          {data?.length ? "Tidak ada surat yang cocok dengan saringan ini." : "Belum ada surat yang tersimpan."}
         </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {filtered.map((r) => {
             const typeLabel = LETTER_TYPES.find((t) => t.code === r.letter_type)?.label ?? r.letter_type;
             return (
               <Card key={r.id} className="hover:shadow-md transition">
                 <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                  <div className="flex items-center gap-3.5 min-w-0 basis-full sm:basis-0 sm:flex-1">
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                       <FileText className="h-5 w-5" />
                     </div>
