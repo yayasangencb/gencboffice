@@ -157,9 +157,29 @@
   }
 }
 
+@page letter {
+  size: A4 portrait;
+  margin: 0;
+}
+
+/* Salinan surat ukuran penuh: sumber untuk cetak dan ekspor PDF. */
+.letter-print {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  pointer-events: none;
+}
+
 @media print {
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; left: 0; top: 0; width: 100%; }
   .no-print { display: none !important; }
+
+  body:has(> .letter-print) > *:not(.letter-print) { display: none !important; }
+  .letter-print {
+    position: static;
+    page: letter;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .letter-print > * { break-after: page; }
+  .letter-print > *:last-child { break-after: auto; }
 }

@@ -50,11 +50,7 @@ function VerifyPage() {
             <div className="text-xs text-muted-foreground font-mono">{data.letter_number}</div>
           </div>
         </div>
-        <div className="overflow-auto rounded-xl border bg-white p-2">
-          <div style={{ transform: "scale(0.9)", transformOrigin: "top left", width: "210mm" }}>
-            {org && <LetterPreview data={data.payload} org={org} />}
-          </div>
-        </div>
+        {org && data.payload && <LetterPreview data={data.payload} org={org} />}
       </div>
     </div>
   );

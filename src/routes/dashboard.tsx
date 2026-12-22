@@ -1,29 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { RequireAuth } from "@/components/app-shell";
-import { useAuth } from "@/lib/auth";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { LOGO_URL } from "@/lib/brand";
-import { Badge } from "@/components/ui/badge";
+import { CalendarPlus, ChevronRight, FileText } from "lucide-react";
+import { RequireAuth } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import {
-  FileText,
-  Image as ImageIcon,
-  Archive,
-  Settings,
-  ArrowRight,
-  CalendarDays,
-  QrCode,
-  CheckSquare,
-  Sparkles,
-  Users,
-  BarChart3,
-  History,
-  Calendar as CalendarIcon,
-  ShieldCheck,
-  User,
-} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
+import { dayName, formatIdDate, todayISO } from "@/lib/brand";
+import type { Meeting, MeetingTask } from "@/lib/rapat.types";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard — GEN-CB Office" }] }),
@@ -34,377 +18,332 @@ export const Route = createFileRoute("/dashboard")({
   ),
 });
 
+type LetterRow = {
+  id: string;
+  letter_number: string;
+  perihal: string;
+  kepada: string;
+  letter_date: string;
+};
+
+const CLOSED_STATUSES = ["Selesai", "Dibatalkan", "DITOLAK", "MENUNGGU PERSETUJUAN"];
+
+async function countRows(query: PromiseLike<{ count: number | null; error: unknown }>) {
+  const { count, error } = await query;
+  if (error) throw error;
+  return count ?? 0;
+}
+
 function DashboardPage() {
   const { user, role } = useAuth();
   const isAdmin = role === "ADMIN";
+  const userId = user?.id ?? "";
+  // Akun bawaan (belum terdaftar di tabel profiles) tidak punya ID UUID, jadi pasti tanpa data rapat.
+  const isRegistered = /^[0-9a-f-]{36}$/i.test(userId);
+  const today = todayISO();
+  const year = Number(today.slice(0, 4));
 
-  // Fetch quick stats
-  const { data: meetingsCount } = useQuery({
-    queryKey: ["dashboard_meetings_count"],
+  const meetings = useQuery({
+    queryKey: ["dashboard", "meetings", isAdmin ? "all" : userId, today],
+    enabled: !!userId,
     queryFn: async () => {
-      const { count } = await supabase
-        .from("meetings")
-        .select("*", { count: "exact", head: true });
-      return count || 0;
+      let ids: string[] | null = null;
+      if (!isAdmin) {
+        if (!isRegistered) return [];
+        const { data, error } = await supabase
+          .from("meeting_participants")
+          .select("meeting_id")
+          .eq("user_id", userId);
+        if (error) throw error;
+        ids = data.map((r) => r.meeting_id);
+        if (ids.length === 0) return [];
+      }
+      let q = supabase.from("meetings").select("*").gte("meeting_date", today);
+      if (ids) q = q.in("id", ids);
+      const { data, error } = await q.order("meeting_date").order("start_time");
+      if (error) throw error;
+      return (data as Meeting[]).filter((m) => !CLOSED_STATUSES.includes(m.status));
     },
   });
 
-  const { data: myTasksCount } = useQuery({
-    queryKey: ["dashboard_tasks_count", user?.id],
+  const tasks = useQuery({
+    queryKey: ["dashboard", "tasks", userId],
+    enabled: !!userId,
     queryFn: async () => {
-      if (!user?.id) return 0;
-      const { count } = await supabase
+      if (!isRegistered) return [];
+      const { data, error } = await supabase
         .from("meeting_tasks")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .neq("status", "Selesai");
-      return count || 0;
+        .select("*")
+        .eq("user_id", userId)
+        .neq("status", "Selesai")
+        .order("deadline", { ascending: true, nullsFirst: false });
+      if (error) throw error;
+      return data as MeetingTask[];
     },
-    enabled: !!user?.id,
   });
 
-  const { data: myInvitationsCount } = useQuery({
-    queryKey: ["dashboard_invitations_count", user?.id],
+  const letters = useQuery({
+    queryKey: ["dashboard", "letters", year],
     queryFn: async () => {
-      if (!user?.id) return 0;
-      const { count } = await supabase
-        .from("meeting_participants")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", user.id);
-      return count || 0;
+      const { data, count, error } = await supabase
+        .from("letters" as never)
+        .select("id, letter_number, perihal, kepada, letter_date", { count: "exact" })
+        .eq("year" as never, year as never)
+        .order("created_at", { ascending: false })
+        .limit(5);
+      if (error) throw error;
+      return { rows: data as unknown as LetterRow[], count: count ?? 0 };
     },
-    enabled: !!user?.id,
   });
 
-  const rapatNav = [
-    {
-      to: "/kalender",
-      title: "Kalender Acara GEN-CB",
-      desc: "Penanggalan rapat & jadwal kegiatan resmi organisasi.",
-      icon: CalendarIcon,
-      tone: "brand" as const,
-      emoji: "📆",
+  const admin = useQuery({
+    queryKey: ["dashboard", "admin"],
+    enabled: isAdmin,
+    queryFn: async () => {
+      const head = { count: "exact", head: true } as const;
+      const [proposals, leaves, members] = await Promise.all([
+        countRows(
+          supabase.from("meetings").select("id", head).eq("status", "MENUNGGU PERSETUJUAN"),
+        ),
+        countRows(
+          supabase
+            .from("leave_requests")
+            .select("id", head)
+            .eq("status", "IZIN MENUNGGU PERSETUJUAN"),
+        ),
+        countRows(supabase.from("profiles").select("id", head).eq("is_active", true)),
+      ]);
+      return { proposals, leaves, members };
     },
+  });
+
+  const upcoming = meetings.data ?? [];
+  const openTasks = tasks.data ?? [];
+  const overdue = openTasks.filter((t) => t.deadline && t.deadline < today).length;
+
+  const stats = [
     {
+      label: "Rapat mendatang",
+      value: meetings.data?.length,
+      to: isAdmin ? "/rapat" : "/undangan",
+    },
+    { label: "Tugas saya belum selesai", value: tasks.data?.length, to: "/tugas" },
+    { label: `Surat tahun ${year}`, value: letters.data?.count, to: "/arsip" },
+    ...(isAdmin ? [{ label: "Pengurus aktif", value: admin.data?.members, to: "/pengurus" }] : []),
+  ];
+
+  const actions = [
+    {
+      count: admin.data?.proposals ?? 0,
+      label: "pengajuan rapat menunggu persetujuan",
       to: "/rapat",
-      title: "Modul Rapat GEN-CB",
-      desc: "Kelola agenda rapat, flyer otomatis, notulensi, & rekap.",
-      icon: CalendarDays,
-      tone: "brand" as const,
-      emoji: "📅",
     },
-    {
-      to: "/undangan",
-      title: "Undangan Rapat Saya",
-      desc: "Lihat daftar rapat wajib hadir & QR Code presensi Anda.",
-      icon: FileText,
-      tone: "accent" as const,
-      emoji: "🎟️",
-    },
-    ...(!isAdmin
-      ? [
-          {
-            to: "/rapat/pengajuan",
-            title: "Pengajuan Rapat Baru",
-            desc: "Pengurus dapat mengajukan usulan rapat ke Admin GEN-CB.",
-            icon: Sparkles,
-            tone: "accent" as const,
-            emoji: "💡",
-          },
-        ]
-      : []),
-    ...(isAdmin
-      ? [
-          {
-            to: "/scan-qr",
-            title: "Scan QR Kehadiran",
-            desc: "Admin Camera Scanner presensi rapat otomatis 30 FPS.",
-            icon: QrCode,
-            tone: "brand" as const,
-            emoji: "📷",
-          },
-        ]
-      : []),
-    {
-      to: "/tugas",
-      title: "Tugas Saya (Action Items)",
-      desc: "Daftar tindak lanjut & tugas dari hasil keputusan rapat.",
-      icon: CheckSquare,
-      tone: "muted" as const,
-      emoji: "✅",
-    },
-    {
-      to: "/riwayat-kehadiran",
-      title: "Riwayat Kehadiran",
-      desc: "Rekap data kehadiran & persentase partisipasi rapat Anda.",
-      icon: History,
-      tone: "muted" as const,
-      emoji: "📊",
-    },
-  ];
-
-  const docNav = [
-    {
-      to: "/surat",
-      title: "Generator Surat Resmi",
-      desc: "Buat surat resmi GEN-CB dengan penomoran & AI otomatis.",
-      icon: FileText,
-      tone: "brand" as const,
-      emoji: "📄",
-    },
-    {
-      to: "/flayer",
-      title: "Generator Flayer Rapat",
-      desc: "Desain flayer rapat & kegiatan dengan template GEN-CB.",
-      icon: ImageIcon,
-      tone: "accent" as const,
-      emoji: "🖼️",
-    },
-    {
-      to: "/arsip",
-      title: "Arsip Surat & Flayer",
-      desc: "Semua dokumen & flyer resmi tersimpan rapi di sini.",
-      icon: Archive,
-      tone: "muted" as const,
-      emoji: "📂",
-    },
-  ];
-
-  const adminNav = [
-    {
-      to: "/pengurus",
-      title: "Manajemen Pengurus & Akun",
-      desc: "Kelola akun pengurus, email, password, & jabatan.",
-      icon: Users,
-      tone: "brand" as const,
-      emoji: "👥",
-    },
-    {
-      to: "/laporan-rapat",
-      title: "Laporan & Analitik",
-      desc: "Analisis bulanan, tahunan, & peringkat kehadiran pengurus.",
-      icon: BarChart3,
-      tone: "accent" as const,
-      emoji: "📈",
-    },
-    {
-      to: "/pengaturan",
-      title: "Pengaturan Organisasi",
-      desc: "Kelola profil yayasan, logo, dan tanda tangan digital.",
-      icon: Settings,
-      tone: "muted" as const,
-      emoji: "⚙️",
-    },
-  ];
+    { count: admin.data?.leaves ?? 0, label: "permohonan izin belum ditinjau", to: "/rapat" },
+    { count: overdue, label: "tugas Anda melewati tenggat", to: "/tugas" },
+  ].filter((a) => a.count > 0);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 space-y-8">
-      {/* Welcome Hero Banner */}
-      <section
-        className="relative overflow-hidden rounded-3xl p-8 md:p-10 text-primary-foreground shadow-lg"
-        style={{ background: "var(--gradient-brand)", boxShadow: "var(--shadow-brand)" }}
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{user?.full_name}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {dayName(today)}, {formatIdDate(today)}
+            {user?.position ? ` · ${user.position}` : ""}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild>
+            <Link to={isAdmin ? "/rapat/baru" : "/rapat/pengajuan"}>
+              <CalendarPlus className="h-4 w-4" /> {isAdmin ? "Buat rapat" : "Ajukan rapat"}
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link to="/surat">
+              <FileText className="h-4 w-4" /> Buat surat
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <dl
+        className={`grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border ${isAdmin ? "lg:grid-cols-4" : "sm:grid-cols-3"}`}
       >
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="flex items-center gap-5">
-            <img src={LOGO_URL} alt="GEN-CB" className="h-20 w-20 object-contain drop-shadow-xl bg-white/10 rounded-2xl p-2.5 backdrop-blur" />
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs uppercase tracking-widest opacity-80">Selamat datang,</span>
-                <Badge variant={isAdmin ? "default" : "secondary"} className="text-[10px] font-bold">
-                  {role}
-                </Badge>
-              </div>
-              <h1 className="text-3xl md:text-4xl font-black tracking-tight">{user?.full_name}</h1>
-              <p className="text-sm opacity-90 mt-1">
-                {user?.position || "Pengurus"} · {user?.bidang || user?.divisi || "Yayasan Generasi Cerdas Beraksi"}
-              </p>
-            </div>
-          </div>
+        {stats.map((s) => (
+          <Link
+            key={s.label}
+            to={s.to}
+            className="flex flex-col-reverse justify-end bg-card px-4 py-3 hover:bg-muted/60"
+          >
+            <dt className="text-sm text-muted-foreground">{s.label}</dt>
+            <dd className="text-2xl font-semibold tabular-nums">{s.value ?? "–"}</dd>
+          </Link>
+        ))}
+      </dl>
 
-          {/* Stat Chips */}
-          <div className="flex flex-wrap gap-2.5 bg-white/10 backdrop-blur-md p-3.5 rounded-2xl border border-white/20">
-            <div className="px-3.5 py-1.5 rounded-xl bg-white/10 text-center">
-              <div className="text-[10px] uppercase font-bold opacity-80">Total Rapat</div>
-              <div className="text-xl font-black">{meetingsCount || 0}</div>
-            </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-white/10 text-center">
-              <div className="text-[10px] uppercase font-bold opacity-80">Undangan Saya</div>
-              <div className="text-xl font-black">{myInvitationsCount || 0}</div>
-            </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-white/10 text-center">
-              <div className="text-[10px] uppercase font-bold opacity-80">Tugas Aktif</div>
-              <div className="text-xl font-black text-amber-300">{myTasksCount || 0}</div>
-            </div>
-          </div>
-        </div>
-
-        <div
-          className="absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-30 blur-3xl"
-          style={{ background: "var(--brand-orange)" }}
-        />
-        <div
-          className="absolute -left-16 -bottom-16 h-56 w-56 rounded-full opacity-20 blur-3xl"
-          style={{ background: "var(--brand-orange)" }}
-        />
-      </section>
-
-      {/* SECTION 1: Modul Rapat & Kegiatan */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between border-b pb-2">
-          <div>
-            <h2 className="text-xl font-black tracking-tight flex items-center gap-2">
-              <CalendarDays className="h-5 w-5 text-primary" /> Modul Rapat & Kehadiran
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Manajemen agenda rapat, presensi QR Code, notulensi, dan tugas tindak lanjut.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {rapatNav.map((c) => {
-            const Icon = c.icon;
-            return (
-              <Link
-                key={c.to}
-                to={c.to}
-                className="group relative overflow-hidden rounded-2xl border bg-card p-5 transition hover:-translate-y-1 hover:shadow-lg flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between">
-                    <div
-                      className="grid h-12 w-12 place-items-center rounded-xl text-xl shadow-xs"
-                      style={{
-                        background:
-                          c.tone === "brand"
-                            ? "var(--gradient-brand)"
-                            : c.tone === "accent"
-                            ? "var(--gradient-accent)"
-                            : "oklch(0.94 0.02 250)",
-                        color: c.tone === "muted" ? "var(--brand-blue)" : "white",
-                      }}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <span className="text-2xl">{c.emoji}</span>
-                  </div>
-                  <h3 className="mt-4 text-base font-bold tracking-tight text-foreground">{c.title}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{c.desc}</p>
-                </div>
-                <div className="mt-4 pt-3 border-t inline-flex items-center gap-1 text-xs font-semibold text-primary group-hover:gap-2 transition-all">
-                  Buka Menu <ArrowRight className="h-3.5 w-3.5" />
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 2: Generator & Arsip Dokumen */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between border-b pb-2">
-          <div>
-            <h2 className="text-xl font-black tracking-tight flex items-center gap-2">
-              <FileText className="h-5 w-5 text-primary" /> Generator Surat & Flayer
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Pembuatan surat resmi ber-Kop GEN-CB, pembuatan flayer rapat, dan arsip dokumen.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          {docNav.map((c) => {
-            const Icon = c.icon;
-            return (
-              <Link
-                key={c.to}
-                to={c.to}
-                className="group relative overflow-hidden rounded-2xl border bg-card p-5 transition hover:-translate-y-1 hover:shadow-lg flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between">
-                    <div
-                      className="grid h-12 w-12 place-items-center rounded-xl text-xl shadow-xs"
-                      style={{
-                        background:
-                          c.tone === "brand"
-                            ? "var(--gradient-brand)"
-                            : c.tone === "accent"
-                            ? "var(--gradient-accent)"
-                            : "oklch(0.94 0.02 250)",
-                        color: c.tone === "muted" ? "var(--brand-blue)" : "white",
-                      }}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <span className="text-2xl">{c.emoji}</span>
-                  </div>
-                  <h3 className="mt-4 text-base font-bold tracking-tight text-foreground">{c.title}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{c.desc}</p>
-                </div>
-                <div className="mt-4 pt-3 border-t inline-flex items-center gap-1 text-xs font-semibold text-primary group-hover:gap-2 transition-all">
-                  Buka Menu <ArrowRight className="h-3.5 w-3.5" />
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 3: Administrasi Organisasi (Admin Only) */}
-      {isAdmin && (
-        <section className="space-y-4">
-          <div className="flex items-center justify-between border-b pb-2">
-            <div>
-              <h2 className="text-xl font-black tracking-tight flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-primary" /> Administrasi & Pengaturan Organisasi
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Fitur khusus Admin GEN-CB untuk mengelola akun pengurus, analitik, dan pengaturan sistem.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            {adminNav.map((c) => {
-              const Icon = c.icon;
-              return (
-                <Link
-                  key={c.to}
-                  to={c.to}
-                  className="group relative overflow-hidden rounded-2xl border bg-card p-5 transition hover:-translate-y-1 hover:shadow-lg flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-start justify-between">
-                      <div
-                        className="grid h-12 w-12 place-items-center rounded-xl text-xl shadow-xs"
-                        style={{
-                          background:
-                            c.tone === "brand"
-                              ? "var(--gradient-brand)"
-                              : c.tone === "accent"
-                              ? "var(--gradient-accent)"
-                              : "oklch(0.94 0.02 250)",
-                          color: c.tone === "muted" ? "var(--brand-blue)" : "white",
-                        }}
-                      >
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <span className="text-2xl">{c.emoji}</span>
-                    </div>
-                    <h3 className="mt-4 text-base font-bold tracking-tight text-foreground">{c.title}</h3>
-                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{c.desc}</p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t inline-flex items-center gap-1 text-xs font-semibold text-primary group-hover:gap-2 transition-all">
-                    Buka Menu <ArrowRight className="h-3.5 w-3.5" />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
+      {actions.length > 0 && (
+        <Panel title="Perlu ditindaklanjuti">
+          {actions.map((a) => (
+            <Row key={a.label} to={a.to}>
+              <span className="text-sm">
+                <strong className="font-semibold tabular-nums">{a.count}</strong> {a.label}
+              </span>
+            </Row>
+          ))}
+        </Panel>
       )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+        <Panel
+          title={isAdmin ? "Rapat mendatang" : "Undangan rapat mendatang"}
+          link={{ to: "/kalender", label: "Kalender" }}
+          query={meetings}
+          empty="Belum ada rapat yang dijadwalkan."
+        >
+          {upcoming.slice(0, 5).map((m) => (
+            <Row key={m.id} to={isAdmin ? "/rapat/$id" : "/undangan/$id"} params={{ id: m.id }}>
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="w-14 shrink-0 text-center">
+                  <div className="text-lg font-semibold leading-tight tabular-nums">
+                    {Number(m.meeting_date.slice(8, 10))}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {formatIdDate(m.meeting_date).split(" ")[1]?.slice(0, 3)}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium">{m.title}</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {[
+                      m.meeting_date === today ? "Hari ini" : dayName(m.meeting_date),
+                      m.start_time && `${m.start_time} WIB`,
+                      m.location,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                </div>
+              </div>
+            </Row>
+          ))}
+        </Panel>
+
+        <Panel
+          title="Tugas saya"
+          link={{ to: "/tugas", label: "Semua tugas" }}
+          query={tasks}
+          empty="Tidak ada tugas yang belum selesai."
+        >
+          {openTasks.slice(0, 5).map((t) => {
+            const late = !!t.deadline && t.deadline < today;
+            return (
+              <Row key={t.id} to="/tugas">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium">{t.title}</div>
+                  <div
+                    className={`text-xs ${late ? "font-medium text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {t.deadline
+                      ? `${late ? "Terlambat, tenggat" : "Tenggat"} ${formatIdDate(t.deadline)}`
+                      : "Tanpa tenggat"}
+                  </div>
+                </div>
+              </Row>
+            );
+          })}
+        </Panel>
+      </div>
+
+      <Panel
+        title="Surat terbaru"
+        link={{ to: "/arsip", label: "Buka arsip" }}
+        query={letters}
+        empty={`Belum ada surat yang diarsipkan pada ${year}.`}
+      >
+        {(letters.data?.rows ?? []).map((l) => (
+          <Row key={l.id} to="/surat" search={{ id: l.id }}>
+            <div className="grid min-w-0 flex-1 gap-x-4 md:grid-cols-[14rem_1fr_auto] md:items-center">
+              <span className="truncate text-xs tabular-nums text-muted-foreground md:text-sm">
+                {l.letter_number}
+              </span>
+              <span className="truncate text-sm font-medium">
+                {l.perihal}
+                {l.kepada && (
+                  <span className="font-normal text-muted-foreground"> — {l.kepada}</span>
+                )}
+              </span>
+              <span className="text-xs text-muted-foreground">{formatIdDate(l.letter_date)}</span>
+            </div>
+          </Row>
+        ))}
+      </Panel>
     </div>
+  );
+}
+
+function Panel({
+  title,
+  link,
+  query,
+  empty,
+  children,
+}: {
+  title: string;
+  link?: { to: string; label: string };
+  query?: { isPending: boolean; isError: boolean; refetch: () => unknown };
+  empty?: string;
+  children: ReactNode[];
+}) {
+  return (
+    <section className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex items-center justify-between border-b px-4 py-3">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {link && (
+          <Link to={link.to} className="text-sm text-primary hover:underline">
+            {link.label}
+          </Link>
+        )}
+      </div>
+      {query?.isError ? (
+        <div className="flex items-center justify-between gap-3 px-4 py-5 text-sm">
+          <span>Data gagal dimuat.</span>
+          <Button size="sm" variant="outline" onClick={() => query.refetch()}>
+            Coba lagi
+          </Button>
+        </div>
+      ) : query?.isPending ? (
+        <p className="px-4 py-5 text-sm text-muted-foreground">Memuat…</p>
+      ) : children.length === 0 ? (
+        <p className="px-4 py-5 text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="divide-y">{children}</ul>
+      )}
+    </section>
+  );
+}
+
+function Row({
+  to,
+  params,
+  search,
+  children,
+}: {
+  to: string;
+  params?: Record<string, string>;
+  search?: Record<string, string>;
+  children: ReactNode;
+}) {
+  return (
+    <li>
+      <Link
+        to={to}
+        params={params as never}
+        search={search as never}
+        className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/60"
+      >
+        {children}
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </Link>
+    </li>
   );
 }

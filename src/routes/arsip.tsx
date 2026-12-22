@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LETTER_TYPES, formatIdDate } from "@/lib/brand";
 import { useMemo, useState } from "react";
-import { FileText, Search, Loader2, Plus, Pencil, Trash2, Eye, ExternalLink } from "lucide-react";
+import { FileText, Search, Loader2, Plus, Pencil, Trash2, Eye, ExternalLink, Copy } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -176,6 +176,11 @@ function ArsipPage() {
                     <Button size="sm" variant="ghost" asChild title="Buka Halaman Verifikasi">
                       <Link to="/verify/$id" params={{ id: r.id }} target="_blank">
                         <ExternalLink className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                    <Button size="sm" variant="ghost" asChild title="Salin jadi surat baru">
+                      <Link to="/surat" search={{ salin: r.id }} aria-label="Salin jadi surat baru">
+                        <Copy className="h-4 w-4" />
                       </Link>
                     </Button>
                     <Button size="sm" variant="outline" asChild>
