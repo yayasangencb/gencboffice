@@ -12,8 +12,10 @@ import {
   FLYER_SIZES,
   FLYER_TEMPLATES,
   FlyerCanvas,
+  isPoster,
   type Flyer,
 } from "@/components/flyer-canvas";
+import { waNumber } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,7 +50,7 @@ export const Route = createFileRoute("/flayer")({
 const DRAFT_KEY = "gencb_flyer_draft";
 
 const emptyFlyer = (): Flyer => ({
-  template: "tanggal",
+  template: "meja",
   size: "feed",
   category: "Undangan Rapat",
   title: "Rapat Koordinasi Pengurus",
@@ -57,6 +59,13 @@ const emptyFlyer = (): Flyer => ({
   place: "Aula Desa Sasak Panjang",
   agenda: "",
   note: "Mohon hadir 10 menit sebelum rapat dimulai.",
+  theme: "",
+  contact: "",
+  phone: "",
+  link: "",
+  instagram: "",
+  youtube: "",
+  facebook: "",
   photo: "",
   photoY: 50,
 });
@@ -64,7 +73,7 @@ const emptyFlyer = (): Flyer => ({
 function readDraft(): Flyer {
   try {
     const f: Flyer = { ...emptyFlyer(), ...JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") };
-    if (!(f.template in FLYER_TEMPLATES)) f.template = "tanggal";
+    if (!(f.template in FLYER_TEMPLATES)) f.template = "meja";
     if (!(f.size in FLYER_SIZES)) f.size = "feed";
     return f;
   } catch {
@@ -105,6 +114,7 @@ function FlayerPage() {
   const loadedMeeting = useRef<string | null>(null);
   const set = (patch: Partial<Flyer>) => setFlyer((f) => ({ ...f, ...patch }));
   const { width, height } = FLYER_SIZES[flyer.size];
+  const poster = isPoster(flyer.template);
 
   const { data: meetings } = useQuery({
     queryKey: ["flyer_meetings"],
@@ -169,6 +179,8 @@ function FlayerPage() {
     return flyerToCanvas(exportRef.current!.firstElementChild as HTMLElement, {
       width,
       height,
+      // 3510 x 4963 piksel: A3 pada 300 dpi.
+      scale: flyer.size === "poster" ? 3.25 : 2,
     });
   };
 
@@ -186,8 +198,13 @@ function FlayerPage() {
       const canvas = await render();
       if (kind === "pdf") {
         const { default: jsPDF } = await import("jspdf");
-        const pdf = new jsPDF({ unit: "px", format: [width, height], hotfixes: ["px_scaling"] });
-        pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, width, height);
+        const image = canvas.toDataURL("image/jpeg", 0.95);
+        const pdf =
+          flyer.size === "poster"
+            ? new jsPDF({ unit: "mm", format: "a3" })
+            : new jsPDF({ unit: "px", format: [width, height], hotfixes: ["px_scaling"] });
+        const page = pdf.internal.pageSize;
+        pdf.addImage(image, "JPEG", 0, 0, page.getWidth(), page.getHeight());
         pdf.save(`${fileName}.pdf`);
         return;
       }
@@ -216,13 +233,18 @@ function FlayerPage() {
     }
   };
 
+  const badPhone = !!flyer.phone.trim() && !waNumber(flyer.phone);
+
   const canShare =
     typeof navigator !== "undefined" &&
     !!navigator.canShare?.({ files: [new File([], "a.jpg", { type: "image/jpeg" })] });
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
-      <PageHeader title="Buat flayer" description="Klik teks di flayer untuk mengubahnya langsung.">
+      <PageHeader
+        title="Buat flayer dan poster"
+        description="Klik teks di desain untuk mengubahnya langsung."
+      >
         {canShare && (
           <Button variant="outline" disabled={busy} onClick={() => run("share")}>
             <Share2 className="h-4 w-4" /> Bagikan
@@ -274,7 +296,11 @@ function FlayerPage() {
           />
           <Choice
             label="Ukuran"
-            options={{ feed: FLYER_SIZES.feed.label, story: FLYER_SIZES.story.label }}
+            options={{
+              feed: FLYER_SIZES.feed.label,
+              story: FLYER_SIZES.story.label,
+              poster: FLYER_SIZES.poster.label,
+            }}
             value={flyer.size}
             onChange={(size) => set({ size })}
           />
@@ -331,7 +357,7 @@ function FlayerPage() {
               onChange={(e) => set({ title: e.target.value })}
             />
           </Field>
-          <Field id="flyer-category" label="Jenis rapat">
+          <Field id="flyer-category" label="Jenis acara">
             <Input
               id="flyer-category"
               value={flyer.category}
@@ -362,6 +388,85 @@ function FlayerPage() {
               onChange={(e) => set({ place: e.target.value })}
             />
           </Field>
+          {poster && (
+            <>
+              <Field id="flyer-theme" label="Tema">
+                <Textarea
+                  id="flyer-theme"
+                  rows={2}
+                  value={flyer.theme}
+                  onChange={(e) => set({ theme: e.target.value })}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field id="flyer-contact" label="Narahubung">
+                  <Input
+                    id="flyer-contact"
+                    value={flyer.contact}
+                    onChange={(e) => set({ contact: e.target.value })}
+                  />
+                </Field>
+                <Field id="flyer-phone" label="Nomor WhatsApp">
+                  <Input
+                    id="flyer-phone"
+                    inputMode="tel"
+                    placeholder="0857…"
+                    value={flyer.phone}
+                    aria-invalid={badPhone}
+                    aria-describedby="flyer-qr-help"
+                    onChange={(e) => set({ phone: e.target.value })}
+                  />
+                </Field>
+              </div>
+              <Field id="flyer-link" label="Link pendaftaran (opsional)">
+                <Input
+                  id="flyer-link"
+                  inputMode="url"
+                  value={flyer.link}
+                  onChange={(e) => set({ link: e.target.value })}
+                />
+              </Field>
+              <p
+                id="flyer-qr-help"
+                className={`text-sm ${badPhone ? "text-destructive" : "text-muted-foreground"}`}
+              >
+                {badPhone
+                  ? "Nomor WhatsApp belum lengkap, jadi belum tampil di poster."
+                  : flyer.link.trim()
+                    ? "QR di poster membuka link pendaftaran."
+                    : "QR di poster membuka chat WhatsApp ke nomor ini."}
+              </p>
+            </>
+          )}
+          {flyer.template === "meja" && (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium">Bilah bawah, isi yang ada saja</legend>
+              {(
+                [
+                  ["instagram", "Instagram"],
+                  ["youtube", "YouTube"],
+                  ["facebook", "Facebook"],
+                  ["phone", "WhatsApp"],
+                ] as const
+              ).map(([k, label]) => (
+                <div key={k} className="grid grid-cols-[6rem_1fr] items-center gap-2">
+                  <Label htmlFor={`flyer-${k}`}>{label}</Label>
+                  <Input
+                    id={`flyer-${k}`}
+                    value={flyer[k]}
+                    inputMode={k === "phone" ? "tel" : "text"}
+                    aria-invalid={k === "phone" && badPhone}
+                    onChange={(e) => set({ [k]: e.target.value })}
+                  />
+                </div>
+              ))}
+              {badPhone && (
+                <p className="text-sm text-destructive">
+                  Nomor WhatsApp belum lengkap, jadi belum tampil di poster.
+                </p>
+              )}
+            </fieldset>
+          )}
           {flyer.template === "agenda" && (
             <Field id="flyer-agenda" label="Agenda, satu butir per baris">
               <Textarea
@@ -372,7 +477,7 @@ function FlayerPage() {
               />
             </Field>
           )}
-          <Field id="flyer-note" label="Catatan">
+          <Field id="flyer-note" label={flyer.template === "meja" ? "Ketentuan" : "Catatan"}>
             <Textarea
               id="flyer-note"
               rows={2}

@@ -109,7 +109,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       title: "Dokumen",
       items: [
         { to: "/surat", label: "Buat Surat", icon: FileText },
-        { to: "/flayer", label: "Buat Flayer", icon: ImageIcon },
+        { to: "/flayer", label: "Flayer & Poster", icon: ImageIcon },
         { to: "/admin", tab: "arsip", label: "Arsip Surat", icon: Archive },
       ],
     },
