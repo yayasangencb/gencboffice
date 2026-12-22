@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { autoInvite } from "@/lib/wa";
 import {
   CalendarDays,
   Plus,
@@ -139,7 +140,7 @@ export default function DaftarRapatPage() {
       }));
       await supabase.from("notifications").insert(notifRows);
 
-      toast.success("Rapat disetujui. Lanjutkan dengan mengirim undangan.");
+      await autoInvite(m.id);
       refetch();
       navigate({ to: "/rapat/$id", params: { id: m.id }, hash: "undang" });
     } catch (e) {

@@ -15,6 +15,7 @@ const TABS = {
   arsip: { title: "Arsip Surat", load: () => import("@/pages/arsip") },
   pengurus: { title: "Pengurus", load: () => import("@/pages/pengurus"), admin: true },
   laporan: { title: "Laporan", load: () => import("@/pages/laporan"), admin: true },
+  wa: { title: "Koneksi WhatsApp", load: () => import("@/pages/wa"), admin: true },
   pengaturan: { title: "Pengaturan", load: () => import("@/pages/pengaturan"), admin: true },
 } satisfies Record<string, { title: string; load: Loader; admin?: boolean }>;
 

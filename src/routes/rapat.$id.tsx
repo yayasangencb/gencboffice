@@ -81,6 +81,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { autoInvite } from "@/lib/wa";
 
 export const Route = createFileRoute("/rapat/$id")({
   head: () => ({ meta: [{ title: "Workspace Rapat — GEN-CB Office" }] }),
@@ -420,7 +421,7 @@ function MeetingWorkspacePage() {
         if (aErr) throw aErr;
       }
 
-      toast.success("Rapat berhasil diduplikasi!");
+      await autoInvite(newMeeting.id);
       setCloneOpen(false);
       navigate({ to: "/rapat/$id", params: { id: newMeeting.id }, hash: "undang" });
     } catch (e) {

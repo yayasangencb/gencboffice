@@ -26,6 +26,7 @@ import {
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
+import { autoInvite } from "@/lib/wa";
 
 export const Route = createFileRoute("/rapat/baru")({
   head: () => ({ meta: [{ title: "Buat Rapat Baru — GEN-CB Office" }] }),
@@ -193,7 +194,7 @@ function BuatRapatPage() {
       const { error: aErr } = await supabase.from("attendance").insert(attendanceRows);
       if (aErr) throw aErr;
 
-      toast.success("Rapat dibuat. Lanjutkan dengan mengirim undangan.");
+      await autoInvite(meetingId);
       navigate({ to: "/rapat/$id", params: { id: meetingId }, hash: "undang" });
     } catch (err) {
       toast.error("Gagal membuat rapat: " + (err as Error).message);

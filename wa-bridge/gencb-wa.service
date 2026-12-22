@@ -1,0 +1,14 @@
+[Unit]
+Description=Jembatan WhatsApp GEN-CB
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/wa-bridge
+ExecStart=/usr/bin/env node --env-file=.env server.mjs
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

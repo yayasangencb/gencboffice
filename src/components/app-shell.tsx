@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   Archive,
   Settings,
+  MessageCircle,
   Menu,
   CalendarDays,
   CalendarPlus,
@@ -119,6 +120,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
             items: [
               { to: "/admin", tab: "pengurus", label: "Pengurus", icon: Users },
               { to: "/admin", tab: "laporan", label: "Laporan", icon: BarChart3 },
+              { to: "/admin", tab: "wa", label: "Koneksi WhatsApp", icon: MessageCircle },
               { to: "/admin", tab: "pengaturan", label: "Pengaturan", icon: Settings },
             ],
           },

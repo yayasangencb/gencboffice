@@ -15,10 +15,10 @@ export const clock = (t?: string | null) => (t ?? "").slice(0, 5).replace(":", "
 export const timeRange = (m: Pick<Meeting, "start_time" | "end_time">) =>
   `${clock(m.start_time)}${m.end_time ? `–${clock(m.end_time)}` : ""} WIB`;
 
-export const invitationUrl = (qrToken: string) =>
-  `${window.location.origin}/hadir/${encodeURIComponent(qrToken)}`;
+export const invitationUrl = (qrToken: string, origin: string) =>
+  `${origin}/hadir/${encodeURIComponent(qrToken)}`;
 
-export const invitationText = (name: string, m: Meeting, qrToken: string) =>
+export const invitationText = (name: string, m: Meeting, qrToken: string, origin: string) =>
   [
     "*Undangan Rapat GEN-CB*",
     "",
@@ -31,7 +31,7 @@ export const invitationText = (name: string, m: Meeting, qrToken: string) =>
     ...(m.location ? [`Tempat: ${m.location}`] : []),
     "",
     "QR kehadiran Anda:",
-    invitationUrl(qrToken),
+    invitationUrl(qrToken, origin),
     "",
     "Tunjukkan QR ini kepada admin saat datang. QR ini khusus untuk Anda, mohon tidak diteruskan.",
   ].join("\n");

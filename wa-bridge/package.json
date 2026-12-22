@@ -1,0 +1,11 @@
+{
+  "name": "gencb-wa-bridge",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node --env-file=.env server.mjs" },
+  "dependencies": {
+    "baileys": "7.2.4",
+    "qrcode": "1.5.4"
+  }
+}
