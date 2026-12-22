@@ -14,7 +14,7 @@ import { Loader2, Upload } from "lucide-react";
 export const Route = createFileRoute("/pengaturan")({
   head: () => ({ meta: [{ title: "Pengaturan — GEN-CB Office" }] }),
   component: () => (
-    <RequireAuth>
+    <RequireAuth admin>
       <SettingsPage />
     </RequireAuth>
   ),

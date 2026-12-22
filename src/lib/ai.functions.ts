@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { generateText } from "ai";
 import { z } from "zod";
+import { requireMember } from "@/lib/require-member";
 
 const Input = z.object({
   letterType: z.string().min(1),
@@ -21,6 +22,7 @@ const Input = z.object({
 });
 
 export const generateLetterContent = createServerFn({ method: "POST" })
+  .middleware([requireMember])
   .inputValidator((data: unknown) => Input.parse(data))
   .handler(async ({ data }) => {
     const key = process.env.LOVABLE_API_KEY;

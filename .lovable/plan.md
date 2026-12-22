@@ -13,7 +13,7 @@ Karena permintaan ini sangat besar, saya usulkan membangun dalam 2 fase agar And
    - Layout responsive (desktop & tablet)
    - Logo GEN-CB terintegrasi
 2. **Authentication (single account)**
-   - Login page: `yayasangencb@gmail.com` / `Generasicerdasberaksi_`
+   - Login memakai Supabase Auth, akun dibuat Admin
    - Session tersimpan sampai logout
    - Pesan error: "Email atau Password salah"
 3. **Layout aplikasi**

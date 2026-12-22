@@ -30,7 +30,7 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/rapat/baru")({
   head: () => ({ meta: [{ title: "Buat Rapat Baru — GEN-CB Office" }] }),
   component: () => (
-    <RequireAuth>
+    <RequireAuth admin>
       <BuatRapatPage />
     </RequireAuth>
   ),

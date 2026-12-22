@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchOrganization } from "@/lib/org";
+import type { Organization } from "@/lib/org";
 import { LetterPreview, type LetterData } from "@/components/letter-preview";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { LOGO_URL } from "@/lib/brand";
@@ -11,19 +11,21 @@ export const Route = createFileRoute("/verify/$id")({
   component: VerifyPage,
 });
 
+type PublicLetter = {
+  letter_number: string;
+  perihal: string;
+  payload: LetterData | null;
+  logo_url: string | null;
+};
+
 function VerifyPage() {
   const { id } = Route.useParams();
-  const { data: org } = useQuery({ queryKey: ["org"], queryFn: fetchOrganization });
   const { data, isLoading, error } = useQuery({
-    queryKey: ["letter", id],
+    queryKey: ["public_letter", id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("letters" as never)
-        .select("id, letter_number, letter_date, perihal, payload, created_at")
-        .eq("id", id)
-        .maybeSingle();
+      const { data, error } = await supabase.rpc("get_public_letter", { p_id: id });
       if (error) throw error;
-      return data as unknown as { id: string; letter_number: string; letter_date: string; perihal: string; payload: LetterData; created_at: string } | null;
+      return data as unknown as PublicLetter | null;
     },
   });
 
@@ -50,7 +52,12 @@ function VerifyPage() {
             <div className="text-xs text-muted-foreground font-mono">{data.letter_number}</div>
           </div>
         </div>
-        {org && data.payload && <LetterPreview data={data.payload} org={org} />}
+        {data.payload && (
+          <LetterPreview
+            data={data.payload}
+            org={{ logo_url: data.logo_url ?? "" } as Organization}
+          />
+        )}
       </div>
     </div>
   );

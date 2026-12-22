@@ -96,7 +96,7 @@ function DaftarRapatPage() {
     queryKey: ["meeting_participants_counts"],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("meeting_participants")
+        .from("attendance")
         .select("meeting_id");
       if (error) return {};
       const counts: Record<string, number> = {};

@@ -23,7 +23,7 @@ import {
 export const Route = createFileRoute("/laporan-rapat")({
   head: () => ({ meta: [{ title: "Laporan Bulanan & Tahunan — GEN-CB Office" }] }),
   component: () => (
-    <RequireAuth>
+    <RequireAuth admin>
       <LaporanRapatPage />
     </RequireAuth>
   ),

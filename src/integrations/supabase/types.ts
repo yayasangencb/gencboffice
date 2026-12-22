@@ -754,6 +754,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          auth_user_id: string | null
           bidang: string | null
           created_at: string
           divisi: string | null
@@ -770,6 +771,7 @@ export type Database = {
           whatsapp: string | null
         }
         Insert: {
+          auth_user_id?: string | null
           bidang?: string | null
           created_at?: string
           divisi?: string | null
@@ -786,6 +788,7 @@ export type Database = {
           whatsapp?: string | null
         }
         Update: {
+          auth_user_id?: string | null
           bidang?: string | null
           created_at?: string
           divisi?: string | null
@@ -808,6 +811,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_public_letter: { Args: { p_id: string }; Returns: Json }
       next_letter_number: { Args: { p_year: number }; Returns: number }
     }
     Enums: {

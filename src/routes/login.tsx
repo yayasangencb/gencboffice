@@ -25,19 +25,17 @@ function LoginPage() {
     if (ready && isAuthenticated) navigate({ to: "/dashboard", replace: true });
   }, [ready, isAuthenticated, navigate]);
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      const res = login(email, password);
-      setLoading(false);
-      if (res.ok) {
-        toast.success("Selamat datang di GEN-CB Office");
-        navigate({ to: "/dashboard", replace: true });
-      } else {
-        toast.error(res.error ?? "Login gagal");
-      }
-    }, 300);
+    const res = await login(email, password);
+    setLoading(false);
+    if (res.ok) {
+      toast.success("Selamat datang di GEN-CB Office");
+      navigate({ to: "/dashboard", replace: true });
+    } else {
+      toast.error(res.error ?? "Login gagal");
+    }
   };
 
   return (
@@ -95,7 +93,7 @@ function LoginPage() {
                 type="email"
                 required
                 autoComplete="email"
-                placeholder="yayasangencb@gmail.com"
+                placeholder="nama@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

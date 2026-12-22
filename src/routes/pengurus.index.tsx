@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import type { Profile } from "@/lib/rapat.types";
+import { deleteMember, resetMemberPassword, saveMember } from "@/lib/accounts.functions";
 import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -36,9 +37,6 @@ import {
   Calendar,
   Key,
   Copy,
-  Eye,
-  EyeOff,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import {
@@ -56,7 +54,7 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/pengurus/")({
   head: () => ({ meta: [{ title: "Manajemen Pengurus — GEN-CB Office" }] }),
   component: () => (
-    <RequireAuth>
+    <RequireAuth admin>
       <ManajemenPengurusPage />
     </RequireAuth>
   ),
@@ -64,7 +62,7 @@ export const Route = createFileRoute("/pengurus/")({
 
 function ManajemenPengurusPage() {
   const queryClient = useQueryClient();
-  const { refreshProfiles } = useAuth();
+  const { refreshProfiles, user } = useAuth();
 
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
@@ -77,13 +75,16 @@ function ManajemenPengurusPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
-  const [loginPassword, setLoginPassword] = useState("gencb123");
-  const [showPassword, setShowPassword] = useState(false);
   const [userRole, setUserRole] = useState<"ADMIN" | "PENGURUS">("PENGURUS");
   const [position, setPosition] = useState("Anggota");
   const [bidang, setBidang] = useState("Bidang Pemuda & Olahraga");
   const [divisi, setDivisi] = useState("Divisi Acara");
   const [saving, setSaving] = useState(false);
+
+  // Password sementara hanya ada di layar ini, tidak disimpan di mana pun.
+  const [issued, setIssued] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [resettingUser, setResettingUser] = useState<Profile | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   // Delete User State
   const [deletingUser, setDeletingUser] = useState<{ id: string; name: string } | null>(null);
@@ -93,12 +94,7 @@ function ManajemenPengurusPage() {
     if (!deletingUser) return;
     setIsDeletingUser(true);
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .delete()
-        .eq("id", deletingUser.id);
-
-      if (error) throw error;
+      await deleteMember({ data: { id: deletingUser.id } });
 
       toast.success(`Akun pengurus "${deletingUser.name}" berhasil dihapus.`);
       setDeletingUser(null);
@@ -181,8 +177,6 @@ function ManajemenPengurusPage() {
     setFullName("");
     setEmail("");
     setWhatsapp("");
-    setLoginPassword("gencb123");
-    setShowPassword(false);
     setUserRole("PENGURUS");
     setPosition("Anggota");
     setBidang("Bidang Pemuda & Olahraga");
@@ -195,8 +189,6 @@ function ManajemenPengurusPage() {
     setFullName(p.full_name);
     setEmail(p.email);
     setWhatsapp(p.whatsapp || "");
-    setLoginPassword(p.login_password || "gencb123");
-    setShowPassword(false);
     setUserRole(p.role);
     setPosition(p.position || "Anggota");
     setBidang(p.bidang || "");
@@ -204,49 +196,26 @@ function ManajemenPengurusPage() {
     setFormOpen(true);
   };
 
-  const generateRandomPassword = () => {
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    const pass = `Gencb${rand}!`;
-    setLoginPassword(pass);
-    toast.info(`Password dibuat: ${pass}`);
-  };
-
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim() || !email.trim()) return toast.error("Nama dan Email wajib diisi");
-    if (!loginPassword.trim()) return toast.error("Password akses wajib diisi");
 
     setSaving(true);
     try {
-      if (editingId) {
-        await supabase
-          .from("profiles")
-          .update({
-            full_name: fullName,
-            email,
-            whatsapp,
-            login_password: loginPassword.trim(),
-            role: userRole,
-            position,
-            bidang,
-            divisi,
-          })
-          .eq("id", editingId);
-        toast.success(`Akun ${fullName} berhasil diperbarui (Password diset)`);
-      } else {
-        await supabase.from("profiles").insert({
+      const { password } = await saveMember({
+        data: {
+          id: editingId ?? undefined,
           full_name: fullName,
           email,
           whatsapp,
-          login_password: loginPassword.trim(),
           role: userRole,
           position,
           bidang,
           divisi,
-          is_active: true,
-        });
-        toast.success(`Akun Pengurus Baru ${fullName} berhasil dibuat!`);
-      }
+        },
+      });
+      if (password) setIssued({ name: fullName, email: email.trim().toLowerCase(), password });
+      else toast.success(`Data ${fullName} berhasil diperbarui`);
 
       setFormOpen(false);
       queryClient.invalidateQueries({ queryKey: ["all_profiles_manage"] });
@@ -258,16 +227,37 @@ function ManajemenPengurusPage() {
     }
   };
 
-  const handleCopyCredentials = (p: Profile) => {
-    const text = `Halo ${p.full_name},\nBerikut kredensial login akun GEN-CB Office Anda:\n\nEmail: ${p.email}\nPassword: ${p.login_password || "gencb123"}\nLink Login: https://gencboffice.lovable.app/login`;
-    navigator.clipboard.writeText(text);
-    toast.success(`Kredensial login ${p.full_name} berhasil disalin ke clipboard!`);
+  const handleResetPassword = async () => {
+    if (!resettingUser) return;
+    setResetting(true);
+    try {
+      const { password } = await resetMemberPassword({ data: { id: resettingUser.id } });
+      setIssued({ name: resettingUser.full_name, email: resettingUser.email, password });
+      setResettingUser(null);
+      queryClient.invalidateQueries({ queryKey: ["all_profiles_manage"] });
+    } catch (e) {
+      toast.error("Gagal membuat password: " + (e as Error).message);
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const copyIssued = async () => {
+    if (!issued) return;
+    await navigator.clipboard.writeText(
+      `Halo ${issued.name},\nBerikut akses GEN-CB Office Anda:\n\nEmail: ${issued.email}\nPassword sementara: ${issued.password}\nLink Login: ${window.location.origin}/login\n\nSetelah masuk, ganti password lewat menu akun di kanan atas.`,
+    );
+    toast.success("Akses login disalin");
   };
 
   const handleToggleActive = async (p: Profile) => {
     try {
       const nextActive = !p.is_active;
-      await supabase.from("profiles").update({ is_active: nextActive }).eq("id", p.id);
+      const { error } = await supabase
+        .from("profiles")
+        .update({ is_active: nextActive })
+        .eq("id", p.id);
+      if (error) throw error;
       toast.success(`Status ${p.full_name} diubah menjadi ${nextActive ? "Aktif" : "Nonaktif"}`);
       queryClient.invalidateQueries({ queryKey: ["all_profiles_manage"] });
       refreshProfiles();
@@ -284,7 +274,7 @@ function ManajemenPengurusPage() {
             <Users className="h-7 w-7 text-primary" /> Manajemen Akun & Pengurus GEN-CB
           </h1>
           <p className="text-sm text-muted-foreground">
-            Admin dapat membuatkan akun login (Email & Password), mengelola jabatan, dan menyalin kredensial akses.
+            Admin dapat membuatkan akun login, mengelola jabatan, dan membuat password sementara.
           </p>
         </div>
         <Button onClick={handleOpenAdd} className="shadow-md">
@@ -329,7 +319,7 @@ function ManajemenPengurusPage() {
                   <th className="p-3">Role</th>
                   <th className="p-3">Kehadiran Rapat</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Aksi & Kredensial</th>
+                  <th className="p-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -341,9 +331,9 @@ function ManajemenPengurusPage() {
                         <div className="font-bold text-sm text-foreground">{p.full_name}</div>
                         <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2 mt-0.5">
                           <span className="flex items-center gap-1 font-semibold text-primary"><Mail className="h-3 w-3" /> {p.email}</span>
-                          <span className="flex items-center gap-1 font-mono text-[10px] bg-muted px-1.5 py-0.5 rounded">
-                            <Key className="h-3 w-3 text-muted-foreground" /> {p.login_password || "gencb123"}
-                          </span>
+                          {!p.auth_user_id && (
+                            <Badge variant="outline" className="text-[10px]">Belum punya login</Badge>
+                          )}
                         </div>
                       </td>
                       <td className="p-3">
@@ -374,10 +364,10 @@ function ManajemenPengurusPage() {
                           size="sm"
                           variant="secondary"
                           className="h-7 px-2 text-[10px] bg-primary/10 text-primary border-primary/20 hover:bg-primary/20"
-                          onClick={() => handleCopyCredentials(p)}
-                          title="Salin Kredensial Email & Password"
+                          onClick={() => setResettingUser(p)}
+                          title="Buat password sementara baru"
                         >
-                          <Copy className="h-3.5 w-3.5 mr-1" /> Salin Akses
+                          <Key className="h-3.5 w-3.5 mr-1" /> {p.auth_user_id ? "Reset Password" : "Buat Login"}
                         </Button>
                         <Button
                           size="sm"
@@ -401,6 +391,7 @@ function ManajemenPengurusPage() {
                           variant={p.is_active ? "destructive" : "secondary"}
                           className="h-7 px-2 text-[10px]"
                           onClick={() => handleToggleActive(p)}
+                          disabled={p.id === user?.id}
                         >
                           {p.is_active ? "Nonaktifkan" : "Aktifkan"}
                         </Button>
@@ -429,7 +420,7 @@ function ManajemenPengurusPage() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingId ? "Edit Akun & Password Pengurus" : "Buat Akun Pengurus Baru"}</DialogTitle>
+            <DialogTitle>{editingId ? "Edit Data Pengurus" : "Buat Akun Pengurus Baru"}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSaveUser} className="space-y-3 py-2 text-xs">
             <div className="space-y-1">
@@ -439,40 +430,7 @@ function ManajemenPengurusPage() {
 
             <div className="space-y-1">
               <Label>Email Resmi Login <span className="text-destructive">*</span></Label>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="rizki@gencb.org" required />
-            </div>
-
-            {/* Password Login Field */}
-            <div className="space-y-1">
-              <div className="flex justify-between items-center">
-                <Label>Password Akses Login <span className="text-destructive">*</span></Label>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-5 text-[10px] text-primary p-0"
-                  onClick={generateRandomPassword}
-                >
-                  <Sparkles className="h-3 w-3 mr-1" /> Acak Password
-                </Button>
-              </div>
-              <div className="relative">
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Password akun..."
-                  className="pr-10 font-mono"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@email.com" required />
             </div>
 
             <div className="space-y-1">
@@ -511,7 +469,7 @@ function ManajemenPengurusPage() {
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Batal</Button>
               <Button type="submit" disabled={saving}>
-                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : "Simpan & Buat Akun"}
+                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : editingId ? "Simpan" : "Simpan & Buat Akun"}
               </Button>
             </DialogFooter>
           </form>
@@ -563,6 +521,45 @@ function ManajemenPengurusPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      <AlertDialog open={!!resettingUser} onOpenChange={() => setResettingUser(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Buat password sementara?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {resettingUser?.auth_user_id
+                ? `Password lama ${resettingUser.full_name} tidak akan berlaku lagi.`
+                : `Akun login akan dibuat untuk ${resettingUser?.full_name}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resetting}>Batal</AlertDialogCancel>
+            <Button onClick={handleResetPassword} disabled={resetting}>
+              {resetting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Buat password"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!issued} onOpenChange={(open) => !open && setIssued(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Akses login {issued?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1 rounded-lg border bg-muted/50 p-3 text-sm">
+            <div>{issued?.email}</div>
+            <div className="font-mono font-bold">{issued?.password}</div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Password ini hanya tampil sekali. Salin sekarang dan kirim langsung ke orangnya.
+          </p>
+          <DialogFooter>
+            <Button onClick={copyIssued}>
+              <Copy className="h-4 w-4 mr-1.5" /> Salin akses
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete User Confirmation Dialog */}
       <AlertDialog open={!!deletingUser} onOpenChange={() => setDeletingUser(null)}>

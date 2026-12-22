@@ -14,6 +14,7 @@ import {
   BarChart3,
   CheckSquare,
   History,
+  KeyRound,
   ShieldCheck,
   ChevronDown,
   Bell,
@@ -41,16 +42,18 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
+import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { logout, user, role, allProfiles, switchProfile } = useAuth();
+  const { logout, user, role } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const isAdmin = role === "ADMIN";
 
@@ -229,38 +232,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="font-semibold text-xs text-muted-foreground uppercase tracking-wide">
-                  Ganti Akun & Role (Demo Mode)
-                </DropdownMenuLabel>
-                {allProfiles.map((p) => (
-                  <DropdownMenuItem
-                    key={p.id}
-                    onClick={() => {
-                      switchProfile(p.id);
-                      toast.success(`Akun diganti: ${p.full_name} (${p.role})`);
-                    }}
-                    className={`flex items-center justify-between cursor-pointer text-xs ${
-                      user?.id === p.id ? "bg-primary/10 font-bold" : ""
-                    }`}
-                  >
-                    <div className="truncate">
-                      <div>{p.full_name}</div>
-                      <div className="text-[10px] text-muted-foreground">{p.position}</div>
-                    </div>
-                    <Badge
-                      variant={p.role === "ADMIN" ? "default" : "outline"}
-                      className="text-[9px] px-1"
-                    >
-                      {p.role}
-                    </Badge>
-                  </DropdownMenuItem>
-                ))}
-
-                <DropdownMenuSeparator />
+                <DropdownMenuItem className="cursor-pointer" onClick={() => setPasswordOpen(true)}>
+                  <KeyRound className="h-4 w-4 mr-2" /> Ganti Password
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   className="text-destructive focus:bg-destructive/10 cursor-pointer"
-                  onClick={() => {
-                    logout();
+                  onClick={async () => {
+                    await logout();
                     toast.success("Berhasil logout");
                     navigate({ to: "/login" });
                   }}
@@ -272,6 +250,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="pb-12">{children}</main>
+        <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
       </div>
     </div>
   );
@@ -334,8 +313,15 @@ function NavList({
   );
 }
 
-export function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, ready } = useAuth();
+/** `admin` menutup halaman bagi pengurus biasa. Pembatasan sebenarnya tetap di RLS database. */
+export function RequireAuth({
+  children,
+  admin = false,
+}: {
+  children: React.ReactNode;
+  admin?: boolean;
+}) {
+  const { isAuthenticated, ready, role } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
@@ -352,6 +338,19 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
       queueMicrotask(() => navigate({ to: "/login", search: { redirect: pathname } as never }));
     }
     return null;
+  }
+
+  if (admin && role !== "ADMIN") {
+    return (
+      <AppShell>
+        <div className="mx-auto max-w-md px-4 py-20 text-center">
+          <h1 className="text-xl font-bold">Khusus Admin</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Akun Anda tidak punya akses ke halaman ini.
+          </p>
+        </div>
+      </AppShell>
+    );
   }
 
   return <AppShell>{children}</AppShell>;

@@ -33,7 +33,7 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/scan-qr")({
   head: () => ({ meta: [{ title: "Scan QR Kehadiran — GEN-CB Office" }] }),
   component: () => (
-    <RequireAuth>
+    <RequireAuth admin>
       <AdminScanQrPage />
     </RequireAuth>
   ),

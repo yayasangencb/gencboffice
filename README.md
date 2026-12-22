@@ -25,15 +25,7 @@ Halaman pertama adalah Login.
 
 Tidak ada fitur Register.
 
-Hanya terdapat satu akun.
-
-Email
-
-yayasangencb@gmail.com
-
-Password
-
-Generasicerdasberaksi_
+Login memakai Supabase Auth. Akun dibuat oleh Admin lewat menu Pengurus. Lihat docs/MIGRASI-AUTH.md.
 
 Jika login berhasil masuk Dashboard.
 
