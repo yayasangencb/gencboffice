@@ -12,6 +12,7 @@ import {
   FLYER_SIZES,
   FLYER_TEMPLATES,
   FlyerCanvas,
+  isMeeting,
   isPoster,
   type Flyer,
 } from "@/components/flyer-canvas";
@@ -47,7 +48,13 @@ export const Route = createFileRoute("/flayer")({
   component: FlayerPage,
 });
 
-const DRAFT_KEY = "gencb_flyer_draft";
+const DRAFT_KEY = "gencb_flyer_draft_v2";
+/** Draf sebelum poster rapat menjadi tampilan awal. Isinya dibawa, desainnya diganti sekali. */
+const OLD_DRAFT_KEY = "gencb_flyer_draft";
+
+const PLACES = { meja: "Aula Desa Sasak Panjang", online: "Zoom Meeting" };
+const isOnline = (place?: string | null) =>
+  /\b(zoom|google meet|gmeet|teams|online|daring|virtual)\b/i.test(place ?? "");
 
 const emptyFlyer = (): Flyer => ({
   template: "meja",
@@ -56,15 +63,15 @@ const emptyFlyer = (): Flyer => ({
   title: "Rapat Koordinasi Pengurus",
   date: todayISO(),
   time: "09.00 WIB – selesai",
-  place: "Aula Desa Sasak Panjang",
+  place: PLACES.meja,
   agenda: "",
   note: "Mohon hadir 10 menit sebelum rapat dimulai.",
   theme: "",
   contact: "",
   phone: "",
   link: "",
-  instagram: "",
-  youtube: "",
+  instagram: "gencb_official",
+  youtube: "Gen-CB Official",
   facebook: "",
   photo: "",
   photoY: 50,
@@ -72,7 +79,18 @@ const emptyFlyer = (): Flyer => ({
 
 function readDraft(): Flyer {
   try {
-    const f: Flyer = { ...emptyFlyer(), ...JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") };
+    const base = emptyFlyer();
+    const saved = localStorage.getItem(DRAFT_KEY);
+    const f: Flyer = {
+      ...base,
+      ...JSON.parse(saved ?? localStorage.getItem(OLD_DRAFT_KEY) ?? "{}"),
+    };
+    if (!saved) {
+      f.template = base.template;
+      f.size = base.size;
+      f.instagram ||= base.instagram;
+      f.youtube ||= base.youtube;
+    }
     if (!(f.template in FLYER_TEMPLATES)) f.template = "meja";
     if (!(f.size in FLYER_SIZES)) f.size = "feed";
     return f;
@@ -115,6 +133,7 @@ function FlayerPage() {
   const set = (patch: Partial<Flyer>) => setFlyer((f) => ({ ...f, ...patch }));
   const { width, height } = FLYER_SIZES[flyer.size];
   const poster = isPoster(flyer.template);
+  const online = flyer.template === "online";
 
   const { data: meetings } = useQuery({
     queryKey: ["flyer_meetings"],
@@ -139,12 +158,19 @@ function FlayerPage() {
     if (!meetingId || !meetings || loadedMeeting.current === meetingId) return;
     loadedMeeting.current = meetingId;
     const m = meetings.find((x) => x.id === meetingId);
-    if (m) setFlyer((f) => ({ ...f, template: "meja", size: "poster", ...fromMeeting(m) }));
+    if (m)
+      setFlyer((f) => ({
+        ...f,
+        template: isOnline(m.location) ? "online" : "meja",
+        size: "poster",
+        ...fromMeeting(m),
+      }));
     else toast.error("Rapat tidak ditemukan");
   }, [meetingId, meetings]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
+      localStorage.removeItem(OLD_DRAFT_KEY);
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(flyer));
       } catch {
@@ -292,7 +318,12 @@ function FlayerPage() {
             label="Desain"
             options={FLYER_TEMPLATES}
             value={flyer.template}
-            onChange={(template) => set({ template })}
+            onChange={(template) => {
+              // Tempat contoh ikut berganti; tempat yang sudah Anda isi tidak disentuh.
+              const other = template === "online" ? "meja" : "online";
+              const sample = isMeeting(template) && flyer.place === PLACES[other];
+              set({ template, ...(sample ? { place: PLACES[template as "meja"] } : {}) });
+            }}
           />
           <Choice
             label="Ukuran"
@@ -381,13 +412,28 @@ function FlayerPage() {
               />
             </Field>
           </div>
-          <Field id="flyer-place" label="Tempat">
+          <Field id="flyer-place" label={online ? "Platform" : "Tempat"}>
             <Input
               id="flyer-place"
               value={flyer.place}
               onChange={(e) => set({ place: e.target.value })}
             />
           </Field>
+          {online && (
+            <Field id="flyer-link" label="Link rapat (opsional)">
+              <Input
+                id="flyer-link"
+                inputMode="url"
+                placeholder="https://zoom.us/j/…"
+                value={flyer.link}
+                aria-describedby="flyer-join-help"
+                onChange={(e) => set({ link: e.target.value })}
+              />
+              <p id="flyer-join-help" className="text-sm text-muted-foreground">
+                Menjadi QR di poster. Siapa pun yang memindainya bisa membuka link ini.
+              </p>
+            </Field>
+          )}
           {poster && (
             <>
               <Field id="flyer-theme" label="Tema">
@@ -438,7 +484,7 @@ function FlayerPage() {
               </p>
             </>
           )}
-          {flyer.template === "meja" && (
+          {isMeeting(flyer.template) && (
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium">Bilah bawah, isi yang ada saja</legend>
               {(
@@ -477,7 +523,7 @@ function FlayerPage() {
               />
             </Field>
           )}
-          <Field id="flyer-note" label={flyer.template === "meja" ? "Ketentuan" : "Catatan"}>
+          <Field id="flyer-note" label={isMeeting(flyer.template) ? "Ketentuan" : "Catatan"}>
             <Textarea
               id="flyer-note"
               rows={2}

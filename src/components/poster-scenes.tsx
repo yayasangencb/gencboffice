@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Mic, PhoneOff, Video } from "lucide-react";
 import QRCode from "qrcode";
 
 // Digambar dengan bentuk SVG biasa supaya tetap tajam saat dicetak A3 dan ikut terunduh.
@@ -223,6 +224,114 @@ function Paper({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
       <rect x={x + 6} y={y + 8} width={w} height={h} fill="#000814" opacity={0.45} />
       <rect x={x} y={y} width={w} height={h} fill="url(#meet-paper)" />
     </>
+  );
+}
+
+type Look = "peci" | "hijab" | "rambut" | "headset";
+
+/** Peserta di layar, dari dada ke atas. Titik 0,0 di dagu. */
+function Person({
+  look,
+  skin,
+  wear,
+  accent,
+}: Record<"skin" | "wear" | "accent", string> & { look: Look }) {
+  const hijab = look === "hijab";
+  return (
+    <>
+      <path d="M-66 74C-64 30 -44 18 -16 14H16C44 18 64 30 66 74Z" fill={wear} />
+      {hijab ? (
+        <path
+          d="M0 -68C-34 -68 -42 -42 -40 -16C-39 6 -46 22 -50 34C-26 50 26 50 50 34C46 22 39 6 40 -16C42 -42 34 -68 0 -68Z"
+          fill={accent}
+        />
+      ) : (
+        <path d="M-13 -10H13V16C8 26 -8 26 -13 16Z" fill={skin} />
+      )}
+      <ellipse cx={0} cy={-24} rx={26} ry={hijab ? 29 : 31} fill={skin} />
+      {look === "peci" && (
+        <path
+          d="M-28 -32L-24 -64C-10 -69 10 -69 24 -64L28 -32C12 -39 -12 -39 -28 -32Z"
+          fill={accent}
+        />
+      )}
+      {(look === "rambut" || look === "headset") && (
+        <path
+          d="M-28 -22C-32 -54 -16 -63 2 -62C22 -62 32 -48 28 -22C24 -34 20 -40 12 -43C-2 -38 -18 -40 -22 -36C-26 -32 -26 -28 -28 -22Z"
+          fill={accent}
+        />
+      )}
+      {look === "headset" && (
+        <>
+          <path d="M-31 -22C-34 -80 34 -80 31 -22" fill="none" stroke="#FF7A00" strokeWidth={6} />
+          <rect x={-37} y={-30} width={12} height={24} rx={6} fill="#FF7A00" />
+          <rect x={25} y={-30} width={12} height={24} rx={6} fill="#FF7A00" />
+        </>
+      )}
+    </>
+  );
+}
+
+const CALLERS: { look: Look; bg: string; skin: string; wear: string; accent: string }[] = [
+  { look: "peci", bg: "#FFDDB5", skin: "#C98A5E", wear: "#0B4BB3", accent: "#101A2E" },
+  { look: "hijab", bg: "#2A62BF", skin: "#E3AF86", wear: "#FFB866", accent: "#FFE9D1" },
+  { look: "headset", bg: "#C9D8F2", skin: "#D79B6E", wear: "#002F7A", accent: "#2B1D16" },
+  { look: "hijab", bg: "#FFB866", skin: "#D79B6E", wear: "#083A8C", accent: "#0B4BB3" },
+  { look: "rambut", bg: "#DCE6F6", skin: "#B97A50", wear: "#FF7A00", accent: "#1D1512" },
+  { look: "peci", bg: "#4C7FD6", skin: "#E3AF86", wear: "#FFFFFF", accent: "#101A2E" },
+];
+
+/** Laptop dengan panggilan video; sisi kanannya terpotong tepi poster. */
+export function VideoCall({ style }: { style?: CSSProperties }) {
+  return (
+    <svg viewBox="0 0 555 440" style={{ position: "absolute", overflow: "hidden", ...style }}>
+      <defs>
+        <linearGradient id="call-base" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#CBD5E6" />
+          <stop offset="1" stopColor="#7C8AA3" />
+        </linearGradient>
+        <clipPath id="call-tile">
+          <rect width={170} height={142} rx={12} />
+        </clipPath>
+      </defs>
+      <rect x={48} y={6} width={582} height={398} rx={24} fill="#7C8AA3" />
+      <rect x={51} y={9} width={576} height={398} rx={22} fill="#0A101C" />
+      <rect x={64} y={24} width={550} height={366} rx={8} fill="#142036" />
+      {CALLERS.map(({ bg, ...person }, i) => (
+        <g key={i} transform={`translate(${74 + (i % 3) * 180} ${34 + Math.floor(i / 3) * 152})`}>
+          <g clipPath="url(#call-tile)">
+            <rect width={170} height={142} fill={bg} />
+            <g transform="translate(85 88)">
+              <Person {...person} />
+            </g>
+          </g>
+          {/* Bingkai jingga: peserta yang sedang berbicara. */}
+          {i === 1 && (
+            <rect
+              x={-1}
+              y={-1}
+              width={172}
+              height={144}
+              rx={13}
+              fill="none"
+              stroke="#FF7A00"
+              strokeWidth={6}
+            />
+          )}
+        </g>
+      ))}
+      {[Mic, Video, PhoneOff].map((Icon, i) => (
+        <g key={i} transform={`translate(${285 + i * 54} 362)`}>
+          <circle r={20} fill={i === 2 ? "#E5383B" : "#33425E"} />
+          <Icon x={-11} y={-11} size={22} color="#ffffff" />
+        </g>
+      ))}
+      <path
+        d="M4 406H674V414C674 428 664 434 650 434H28C14 434 4 428 4 414Z"
+        fill="url(#call-base)"
+      />
+      <path d="M284 406H394C394 414 388 418 380 418H298C290 418 284 414 284 406Z" fill="#5F6D87" />
+    </svg>
   );
 }
 

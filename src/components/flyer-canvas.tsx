@@ -9,7 +9,14 @@ import { Facebook, Instagram, MessageCircle, Youtube } from "lucide-react";
 import markWhite from "@/assets/mark-white.png";
 import { LOGO_URL, dayName, formatIdDate } from "@/lib/brand";
 import { waNumber } from "@/lib/whatsapp";
-import { BookScene, Brush, MeetingTable, MosqueScene, QrMark } from "@/components/poster-scenes";
+import {
+  BookScene,
+  Brush,
+  MeetingTable,
+  MosqueScene,
+  QrMark,
+  VideoCall,
+} from "@/components/poster-scenes";
 
 export const FLYER_FONTS =
   "https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&display=swap";
@@ -22,13 +29,17 @@ export const FLYER_SIZES = {
 } as const;
 
 export const FLYER_TEMPLATES = {
-  meja: "Poster rapat",
+  meja: "Rapat offline",
+  online: "Rapat online",
   islami: "Poster Islami",
   edukasi: "Poster edukasi",
   tanggal: "Tanggal besar",
   agenda: "Daftar agenda",
   foto: "Dengan foto",
 } as const;
+
+/** Poster rapat, tatap muka atau lewat panggilan video. */
+export const isMeeting = (t: Flyer["template"]) => t === "meja" || t === "online";
 
 /** Desain poster kegiatan: punya tema serta kontak dengan QR. */
 export const isPoster = (t: Flyer["template"]) => t === "islami" || t === "edukasi";
@@ -47,7 +58,7 @@ export type Flyer = {
   theme: string;
   contact: string;
   phone: string;
-  /** Link pendaftaran; bila kosong, QR membuka WhatsApp narahubung. */
+  /** Link pendaftaran atau link rapat online. Di poster kegiatan, bila kosong, QR membuka WhatsApp narahubung. */
   link: string;
   instagram: string;
   youtube: string;
@@ -80,7 +91,8 @@ const body: CSSProperties = { fontFamily: "'Barlow', Arial, sans-serif", fontWei
 export function FlyerCanvas(props: Props) {
   const { width, height } = FLYER_SIZES[props.flyer.size];
   const Template = {
-    meja: TableTemplate,
+    meja: MeetingTemplate,
+    online: MeetingTemplate,
     islami: PosterTemplate,
     edukasi: PosterTemplate,
     tanggal: DateTemplate,
@@ -106,8 +118,11 @@ export function FlyerCanvas(props: Props) {
   );
 }
 
-/** Poster rapat: meja rapat dari atas, keterangan dalam kotak, media sosial di bilah bawah. */
-function TableTemplate({ flyer, onEdit, onPick }: Props) {
+/** Poster rapat: meja rapat atau laptop, keterangan dalam kotak, media sosial di bilah bawah. */
+function MeetingTemplate({ flyer, onEdit, onPick }: Props) {
+  const online = flyer.template === "online";
+  const joinUrl = online && flyer.link.trim() ? posterQr(flyer) : null;
+  const Scene = online ? VideoCall : MeetingTable;
   const story = flyer.size === "story";
   const feed = flyer.size === "feed";
   const label: CSSProperties = { fontSize: 30, fontWeight: 500, marginBottom: 12 };
@@ -160,11 +175,11 @@ function TableTemplate({ flyer, onEdit, onPick }: Props) {
         color={ORANGE}
         style={{ right: -270, bottom: -20, transform: "rotate(-38deg)" }}
       />
-      <MeetingTable
+      <Scene
         style={{
           right: 0,
-          width: story ? 660 : 555,
-          bottom: feed ? 112 : story ? 140 : 116,
+          width: story ? (online ? 600 : 660) : 555,
+          bottom: (feed ? 112 : story ? 140 : 116) + (online ? (story ? 200 : 40) : 0),
         }}
       />
 
@@ -231,13 +246,25 @@ function TableTemplate({ flyer, onEdit, onPick }: Props) {
         )}
         {(onEdit || flyer.place.trim()) && (
           <>
-            <div style={{ ...label, marginTop: feed ? 24 : 36 }}>Lokasi:</div>
+            <div style={{ ...label, marginTop: feed ? 24 : 36 }}>
+              {online ? "Platform:" : "Lokasi:"}
+            </div>
             <Text k="place" {...{ flyer, onEdit }} style={box} />
           </>
         )}
+        {joinUrl && (
+          <div style={{ position: "absolute", right: 500 - (1080 - 2 * PAD), top: -30 }}>
+            <div style={{ width: 200, marginLeft: "auto", borderRadius: 14, overflow: "hidden" }}>
+              <QrMark value={joinUrl} size={200} />
+            </div>
+            <div style={{ marginTop: 10, fontSize: 26, lineHeight: 1.2, whiteSpace: "nowrap" }}>
+              Pindai untuk bergabung
+            </div>
+          </div>
+        )}
       </div>
 
-      <div style={{ position: "relative", marginTop: "auto", width: feed ? 440 : 470 }}>
+      <div style={{ position: "relative", marginTop: "auto", width: feed || online ? 440 : 470 }}>
         {(onEdit || flyer.note.trim()) && (
           <>
             <div style={{ fontSize: 38, fontWeight: 700, color: "#FFB56B" }}>Ketentuan</div>
@@ -727,7 +754,12 @@ function Text({
     };
   }, [value, fit?.max, fit?.height, flyer.template, fit]);
 
-  const common: CSSProperties = { whiteSpace: "pre-wrap", ...style };
+  const common: CSSProperties = {
+    whiteSpace: "pre-wrap",
+    // Kotak yang bisa diedit memotong kata panjang; judul harus mengecil, sama seperti di unduhan.
+    ...(fit && { overflowWrap: "normal" }),
+    ...style,
+  };
   if (!onEdit) return <div ref={ref} style={common} />;
   return (
     <div
