@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LETTER_TYPES, formatIdDate } from "@/lib/brand";
 import { useMemo, useState } from "react";
-import { FileText, Search, Loader2, Plus, Pencil, Trash2, Eye, ExternalLink, Copy } from "lucide-react";
+import { FileText, Search, Loader2, Plus, Pencil, Trash2, Eye, ExternalLink, Copy, Upload } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -104,11 +104,18 @@ export default function ArsipPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Arsip surat</h1>
         </div>
-        <Button asChild>
-          <Link to="/surat">
-            <Plus className="h-4 w-4 mr-1.5" /> Buat Surat Baru
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to="/surat" search={{ unggah: true }}>
+              <Upload className="h-4 w-4 mr-1.5" /> Upload surat
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link to="/surat">
+              <Plus className="h-4 w-4 mr-1.5" /> Buat Surat Baru
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <ActivityList selected={activity} onSelect={setActivity} />

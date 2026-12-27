@@ -9,7 +9,6 @@ import { z } from "zod";
 import {
   Bold,
   ChevronDown,
-  ClipboardPaste,
   FileDown,
   FilePlus2,
   List,
@@ -21,6 +20,7 @@ import {
   Save,
   SeparatorHorizontal,
   Sparkles,
+  Upload,
 } from "lucide-react";
 import { RequireAuth } from "@/components/app-shell";
 import { ActivityDialog, useActivities } from "@/components/letter-activities";
@@ -79,9 +79,11 @@ import {
   codeOf,
   fetchNumberedLetters,
   isLegacyCode,
+  isNumberUsed,
   nextNumber,
+  suggestedNumber,
 } from "@/lib/letter-activities";
-import { codeFromName, parsePastedLetter } from "@/lib/letter-paste";
+import { codeFromName, parsePastedLetter, type PastedLetter } from "@/lib/letter-paste";
 import { fetchOrganization, type Organization } from "@/lib/org";
 
 const searchSchema = z.object({
@@ -91,6 +93,8 @@ const searchSchema = z.object({
   salin: z.string().optional(),
   /** Surat baru untuk kode kegiatan ini. */
   kegiatan: z.string().optional(),
+  /** Langsung membuka upload surat. */
+  unggah: z.boolean().optional(),
 });
 
 export const Route = createFileRoute("/surat/")({
@@ -158,7 +162,7 @@ const signersFor = (org: Organization | undefined, ketua: string, sekretaris: st
       : "",
   };
 };
-/** Nomor yang sudah melekat pada surat ini. */
+/** Nomor milik surat ini, atau nomor yang dipilih untuk draf dan belum disimpan. */
 type Reserved = { num: number; year: number; code: string };
 type Draft = {
   typeCode: string;
@@ -229,7 +233,7 @@ const SIGN_MODES: { value: SignMode; label: string }[] = [
 ];
 
 function SuratPage() {
-  const { id: editId, salin: copyId, kegiatan } = Route.useSearch();
+  const { id: editId, salin: copyId, kegiatan, unggah } = Route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: org, isError: orgError } = useQuery({
@@ -263,6 +267,14 @@ function SuratPage() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
+  /** Surat-surat di dalam berkas yang diunggah; satu berkas bisa memuat banyak surat. */
+  const [fileLetters, setFileLetters] = useState<string[]>([]);
+  const [fileIndex, setFileIndex] = useState(0);
+  const [reading, setReading] = useState(false);
+  /** Kosong = kode ditebak dari isi surat. */
+  const [pasteCode, setPasteCode] = useState("");
+  /** null = belum diubah pengguna, jadi memakai nomor saran. */
+  const [pasteNumber, setPasteNumber] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
@@ -380,6 +392,15 @@ function SuratPage() {
     };
   }, [loadState, savedId, editId, qr]);
 
+  // Datang dari tombol "Upload" di arsip.
+  useEffect(() => {
+    if (!unggah || loadState !== "ready") return;
+    setPasteCode(cleanCode(kegiatan ?? ""));
+    setPasteNumber(null);
+    setPasteOpen(true);
+    navigate({ to: "/surat", search: { kegiatan }, replace: true });
+  }, [unggah, kegiatan, loadState, navigate]);
+
   // Draf surat baru disimpan otomatis di perangkat ini.
   useEffect(() => {
     if (loadState !== "ready" || savedId || editId) return;
@@ -468,17 +489,82 @@ function SuratPage() {
 
   const withNames = (ketua: string, sekretaris: string) => signersFor(org, ketua, sekretaris);
 
+  const pasted = useMemo(
+    () => (pasteOpen && pasteText.trim().length >= 40 ? parsePastedLetter(pasteText) : null),
+    [pasteOpen, pasteText],
+  );
+  // Pakai kegiatan yang sudah terdaftar bila disebut di surat, selain itu kode umum.
+  const guessCode = (p: PastedLetter) => {
+    const partnerCode = codeFromName(p.form.mitra_instansi ?? "");
+    const words = p.form.perihal.toUpperCase().split(/[^A-Z0-9-]+/);
+    return (
+      activities.find(
+        (a) =>
+          a.code === codeOf(p.letterNumber) || a.code === partnerCode || words.includes(a.code),
+      )?.code ?? GENERAL_CODE
+    );
+  };
+  const targetCode = pasteCode || (pasted ? guessCode(pasted) : GENERAL_CODE);
+  const targetYear = yearOf(pasted?.letterDate || todayISO());
+  const writtenNumber =
+    pasted && codeOf(pasted.letterNumber) === targetCode ? parseInt(pasted.letterNumber, 10) : 0;
+  const targetNumber =
+    pasteNumber ??
+    String(writtenNumber || (letters && suggestedNumber(letters, targetCode, targetYear)) || "");
+  const targetNum = /^\d{1,4}$/.test(targetNumber) ? Number(targetNumber) : 0;
+  const numberTaken =
+    !!letters && isNumberUsed(letters, { num: targetNum, year: targetYear, code: targetCode });
+
+  const fileOptions = useMemo(
+    () =>
+      fileLetters.map((text, i) => {
+        const l = parsePastedLetter(text);
+        const to = [l.form.kepada, l.form.instansi].filter(Boolean).join(", ");
+        return [l.letterNumber || `Surat ${i + 1}`, l.form.perihal, to].filter(Boolean).join(" · ");
+      }),
+    [fileLetters],
+  );
+
+  const closePaste = () => {
+    setPasteOpen(false);
+    setPasteText("");
+    setFileLetters([]);
+    setPasteNumber(null);
+    setPasteCode("");
+  };
+
+  const pickLetter = (all: string[], i: number) => {
+    setFileIndex(i);
+    setPasteText(all[i]);
+    setPasteNumber(null);
+  };
+
+  const readFile = async (file: File) => {
+    setReading(true);
+    try {
+      if (!/\.docx$/i.test(file.name))
+        throw new Error("Pilih berkas .docx. Untuk PDF atau .doc, simpan dulu sebagai .docx");
+      if (file.size > 25 * 1024 * 1024) throw new Error("Ukuran berkas maksimal 25 MB");
+      const { readDocx, splitLetters } = await import("@/lib/letter-docx");
+      const text = await readDocx(file);
+      if (text.length < 40)
+        throw new Error("Tidak ada teks surat di berkas ini. Mungkin isinya hanya gambar");
+      const all = splitLetters(text);
+      setFileLetters(all);
+      pickLetter(all, 0);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setReading(false);
+    }
+  };
+
   const applyPaste = () => {
+    if (!pasted) return;
     const before = draft;
-    const p = parsePastedLetter(pasteText);
+    const p = pasted;
     const form: Form = { ...DEFAULT_FORM, ...p.form };
-    // Pakai kegiatan yang sudah terdaftar bila disebut di surat, selain itu kode umum.
-    const partnerCode = codeFromName(form.mitra_instansi);
-    const words = form.perihal.toUpperCase().split(/[^A-Z0-9-]+/);
-    form.kode_nomor = savedId
-      ? before.form.kode_nomor
-      : (activities.find((a) => a.code === partnerCode || words.includes(a.code))?.code ??
-        GENERAL_CODE);
+    form.kode_nomor = savedId ? before.form.kode_nomor : targetCode;
     // Tata letak pilihan pengguna tidak ikut diatur ulang.
     form.kop_semua = before.form.kop_semua;
     form.font_size = before.form.font_size;
@@ -497,12 +583,17 @@ function SuratPage() {
             typeCode: p.typeCode,
             manualDate: !!p.letterDate,
             letterDate: p.letterDate || todayISO(),
-            manualNumber: !!p.letterNumber,
-            customLetterNumber: p.letterNumber,
+            // Nomor yang tertulis di surat dipertahankan persis bila angkanya sama.
+            ...(writtenNumber === targetNum
+              ? { manualNumber: true, customLetterNumber: p.letterNumber, reserved: null }
+              : {
+                  manualNumber: false,
+                  customLetterNumber: "",
+                  reserved: { num: targetNum, year: targetYear, code: targetCode },
+                }),
           }),
     }));
-    setPasteOpen(false);
-    setPasteText("");
+    closePaste();
     toast.success("Surat sudah dipilah ke formulir", {
       description: p.notes.length ? `Periksa: ${p.notes.join("; ")}.` : undefined,
       duration: 12_000,
@@ -568,9 +659,15 @@ function SuratPage() {
       return null;
     }
     let slot = activeReserved;
-    if (!manual && !slot) {
-      const num = nextNumber(await fetchNumberedLetters(), numberCode, year);
-      slot = { num, year, code: numberCode };
+    if (!manual && !(slot && savedId)) {
+      const latest = await fetchNumberedLetters();
+      if (slot && isNumberUsed(latest, slot)) {
+        toast.error(
+          `Nomor ${String(slot.num).padStart(3, "0")} untuk ${slot.code} sudah dipakai. Klik Otomatis untuk nomor berikutnya.`,
+        );
+        return null;
+      }
+      slot ??= { num: nextNumber(latest, numberCode, year), year, code: numberCode };
     }
     const number = manual || formatLetterNumber(slot!.num, numberCode, new Date(letterDate));
 
@@ -700,7 +797,9 @@ function SuratPage() {
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <Button variant="outline" asChild>
-            <Link to="/admin" hash="arsip">Ke arsip</Link>
+            <Link to="/admin" hash="arsip">
+              Ke arsip
+            </Link>
           </Button>
           <Button onClick={startNew}>Buat surat baru</Button>
         </div>
@@ -785,10 +884,10 @@ function SuratPage() {
               className="w-full"
               onClick={() => setPasteOpen(true)}
             >
-              <ClipboardPaste className="h-4 w-4" /> Tempel surat utuh
+              <Upload className="h-4 w-4" /> Upload atau tempel surat
             </Button>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              Sudah punya teksnya di Word atau WhatsApp? Tempel semua, kolom terisi sendiri.
+              Sudah punya suratnya di Word atau WhatsApp? Kolom terisi sendiri, tinggal diperiksa.
             </p>
           </div>
 
@@ -872,7 +971,9 @@ function SuratPage() {
                 manualNumber
                   ? "Ketik nomor lengkap. Nomor yang sudah dipakai akan ditolak."
                   : activeReserved
-                    ? "Nomor ini sudah menjadi milik surat ini."
+                    ? savedId
+                      ? "Nomor ini sudah menjadi milik surat ini."
+                      : "Nomor pilihan Anda. Klik Otomatis untuk memakai nomor berikutnya."
                     : `Nomor berikutnya untuk ${numberCode}, dipastikan saat surat disimpan.`
               }
             >
@@ -884,6 +985,7 @@ function SuratPage() {
                     onChange={(manual) =>
                       patch({
                         manualNumber: manual,
+                        ...(!manual && !savedId ? { reserved: null } : {}),
                         // Mulai dari nomor otomatis supaya tinggal diubah angkanya.
                         customLetterNumber:
                           customLetterNumber || (manual ? (autoNumber ?? "") : ""),
@@ -1140,7 +1242,11 @@ function SuratPage() {
             )}
             <p className="text-xs text-muted-foreground">
               Nama bawaan dan gambar tanda tangan diatur di{" "}
-              <Link to="/admin" hash="pengaturan" className="text-primary underline underline-offset-2">
+              <Link
+                to="/admin"
+                hash="pengaturan"
+                className="text-primary underline underline-offset-2"
+              >
                 Pengaturan
               </Link>
               .
@@ -1280,30 +1386,127 @@ function SuratPage() {
         onSaved={(a) => upd("kode_nomor", a.code)}
       />
 
-      <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+      <Dialog open={pasteOpen} onOpenChange={(v) => (v ? setPasteOpen(true) : closePaste())}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Tempel surat utuh</DialogTitle>
+            <DialogTitle>Upload atau tempel surat</DialogTitle>
             <DialogDescription>
-              Dari judul sampai tanda tangan. Kata-katanya tidak diubah, hanya dipilah dan
+              Surat masuk ke draf dulu, belum ke arsip. Kata-katanya tidak diubah, hanya dipilah dan
               dirapikan.
               {hasContent && " Isian yang sekarang akan diganti."}
             </DialogDescription>
           </DialogHeader>
+          <Input
+            type="file"
+            accept=".docx"
+            aria-label="Berkas Word (.docx)"
+            disabled={reading}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void readFile(file);
+            }}
+          />
+          {fileLetters.length > 1 && (
+            <Field label={`Berkas ini berisi ${fileLetters.length} surat, pilih satu`}>
+              {(id) => (
+                <Select
+                  value={String(fileIndex)}
+                  onValueChange={(v) => pickLetter(fileLetters, Number(v))}
+                >
+                  <SelectTrigger id={id}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fileOptions.map((label, i) => (
+                      <SelectItem key={i} value={String(i)}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+          )}
           <Textarea
-            autoFocus
-            rows={14}
+            rows={10}
             aria-label="Teks surat utuh"
+            placeholder="Atau tempel teks suratnya di sini, dari judul sampai tanda tangan"
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
-            className="max-h-[55vh]"
+            className="max-h-[40vh]"
           />
+          {!savedId && (
+            <div className="grid grid-cols-[1fr_8rem] items-start gap-3">
+              <Field label="Kegiatan untuk nomor">
+                {(id) => (
+                  <Select
+                    value={targetCode}
+                    onValueChange={(v) => {
+                      setPasteCode(v);
+                      setPasteNumber(null);
+                    }}
+                  >
+                    <SelectTrigger id={id}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(activities.some((a) => a.code === targetCode)
+                        ? activities
+                        : [...activities, { code: targetCode, name: "" }]
+                      ).map((a) => (
+                        <SelectItem key={a.code} value={a.code}>
+                          {a.name ? `${a.code} · ${a.name}` : a.code}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Nomor urut">
+                {(id) => (
+                  <Input
+                    id={id}
+                    inputMode="numeric"
+                    value={targetNumber && targetNumber.padStart(3, "0")}
+                    aria-invalid={numberTaken}
+                    aria-describedby="surat-nomor-info"
+                    onChange={(e) =>
+                      setPasteNumber(
+                        e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4),
+                      )
+                    }
+                  />
+                )}
+              </Field>
+              <p
+                id="surat-nomor-info"
+                className={`col-span-2 text-xs ${numberTaken ? "text-destructive" : "text-muted-foreground"}`}
+              >
+                {numberTaken
+                  ? `Nomor ${targetNumber.padStart(3, "0")} untuk ${targetCode} tahun ${targetYear} sudah ada di arsip. Pilih nomor lain, atau buka surat itu di arsip untuk mengubahnya.`
+                  : targetNum
+                    ? `Menjadi ${
+                        writtenNumber === targetNum && pasted
+                          ? pasted.letterNumber
+                          : formatLetterNumber(
+                              targetNum,
+                              targetCode,
+                              new Date(pasted?.letterDate || todayISO()),
+                            )
+                      }`
+                    : "Isi nomor urut, misalnya 002."}
+              </p>
+            </div>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPasteOpen(false)}>
+            <Button variant="outline" onClick={closePaste}>
               Batal
             </Button>
-            <Button disabled={pasteText.trim().length < 40} onClick={applyPaste}>
-              Pilah ke formulir
+            <Button
+              disabled={!pasted || reading || (!savedId && (!targetNum || numberTaken))}
+              onClick={applyPaste}
+            >
+              {reading && spin} Masukkan ke draf
             </Button>
           </DialogFooter>
         </DialogContent>

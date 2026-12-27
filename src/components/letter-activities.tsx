@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { FilePlus2, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -230,6 +230,11 @@ export function ActivityList({
                 <Button size="sm" variant="ghost" asChild>
                   <Link to="/surat" search={{ kegiatan: a.code }}>
                     <FilePlus2 className="h-4 w-4" /> Buat surat
+                  </Link>
+                </Button>
+                <Button size="sm" variant="ghost" asChild>
+                  <Link to="/surat" search={{ kegiatan: a.code, unggah: true }}>
+                    <Upload className="h-4 w-4" /> Upload
                   </Link>
                 </Button>
                 <Button

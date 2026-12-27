@@ -46,6 +46,23 @@ export function numberRange(letters: NumberedLetter[], code: string) {
   return { year, first, last, missing, total: mine.length };
 }
 
+export const isNumberUsed = (
+  letters: NumberedLetter[],
+  n: { num: number; year: number; code: string },
+) =>
+  letters.some(
+    (l) => l.number_int === n.num && l.year === n.year && codeOf(l.letter_number) === n.code,
+  );
+
+/** Nomor kosong pertama pada tahun itu, atau nomor berikutnya bila tidak ada yang terlewat. */
+export function suggestedNumber(letters: NumberedLetter[], code: string, year: number): number {
+  const next = nextNumber(letters, code, year);
+  for (let num = 1; num < next; num++) {
+    if (!isNumberUsed(letters, { num, year, code })) return num;
+  }
+  return next;
+}
+
 export async function fetchNumberedLetters(): Promise<NumberedLetter[]> {
   const { data, error } = await supabase
     .from("letters" as never)

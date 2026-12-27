@@ -51,8 +51,8 @@ const DRAFT_KEY = "gencb_flyer_draft";
 
 const emptyFlyer = (): Flyer => ({
   template: "meja",
-  size: "feed",
-  category: "Undangan Rapat",
+  size: "poster",
+  category: "Undangan Rapat GEN-CB",
   title: "Rapat Koordinasi Pengurus",
   date: todayISO(),
   time: "09.00 WIB – selesai",
@@ -139,7 +139,7 @@ function FlayerPage() {
     if (!meetingId || !meetings || loadedMeeting.current === meetingId) return;
     loadedMeeting.current = meetingId;
     const m = meetings.find((x) => x.id === meetingId);
-    if (m) setFlyer((f) => ({ ...f, ...fromMeeting(m) }));
+    if (m) setFlyer((f) => ({ ...f, template: "meja", size: "poster", ...fromMeeting(m) }));
     else toast.error("Rapat tidak ditemukan");
   }, [meetingId, meetings]);
 
