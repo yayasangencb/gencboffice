@@ -38,7 +38,8 @@ async function loadImage(url: string): Promise<LoadedImage> {
     const img = new Image();
     img.src = objectUrl;
     await img.decode();
-    const ratio = Math.min(1, 1240 / img.naturalWidth);
+    // 2480 piksel = lebar A4 pada 300 dpi.
+    const ratio = Math.min(1, 2480 / img.naturalWidth);
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(img.naturalWidth * ratio);
     canvas.height = Math.round(img.naturalHeight * ratio);
