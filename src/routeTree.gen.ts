@@ -18,6 +18,7 @@ import { Route as KalenderRouteImport } from './routes/kalender'
 import { Route as LaporanRapatRouteImport } from './routes/laporan-rapat'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PengaturanRouteImport } from './routes/pengaturan'
+import { Route as ProposalRouteImport } from './routes/proposal'
 import { Route as RiwayatKehadiranRouteImport } from './routes/riwayat-kehadiran'
 import { Route as ScanQrRouteImport } from './routes/scan-qr'
 import { Route as TugasRouteImport } from './routes/tugas'
@@ -75,6 +76,11 @@ const LoginRoute = LoginRouteImport.update({
 const PengaturanRoute = PengaturanRouteImport.update({
   id: '/pengaturan',
   path: '/pengaturan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProposalRoute = ProposalRouteImport.update({
+  id: '/proposal',
+  path: '/proposal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RiwayatKehadiranRoute = RiwayatKehadiranRouteImport.update({
@@ -153,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/laporan-rapat': typeof LaporanRapatRoute
   '/login': typeof LoginRoute
   '/pengaturan': typeof PengaturanRoute
+  '/proposal': typeof ProposalRoute
   '/riwayat-kehadiran': typeof RiwayatKehadiranRoute
   '/scan-qr': typeof ScanQrRoute
   '/tugas': typeof TugasRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByTo {
   '/laporan-rapat': typeof LaporanRapatRoute
   '/login': typeof LoginRoute
   '/pengaturan': typeof PengaturanRoute
+  '/proposal': typeof ProposalRoute
   '/riwayat-kehadiran': typeof RiwayatKehadiranRoute
   '/scan-qr': typeof ScanQrRoute
   '/tugas': typeof TugasRoute
@@ -202,6 +210,7 @@ export interface FileRoutesById {
   '/laporan-rapat': typeof LaporanRapatRoute
   '/login': typeof LoginRoute
   '/pengaturan': typeof PengaturanRoute
+  '/proposal': typeof ProposalRoute
   '/riwayat-kehadiran': typeof RiwayatKehadiranRoute
   '/scan-qr': typeof ScanQrRoute
   '/tugas': typeof TugasRoute
@@ -228,6 +237,7 @@ export interface FileRouteTypes {
     | '/laporan-rapat'
     | '/login'
     | '/pengaturan'
+    | '/proposal'
     | '/riwayat-kehadiran'
     | '/scan-qr'
     | '/tugas'
@@ -252,6 +262,7 @@ export interface FileRouteTypes {
     | '/laporan-rapat'
     | '/login'
     | '/pengaturan'
+    | '/proposal'
     | '/riwayat-kehadiran'
     | '/scan-qr'
     | '/tugas'
@@ -276,6 +287,7 @@ export interface FileRouteTypes {
     | '/laporan-rapat'
     | '/login'
     | '/pengaturan'
+    | '/proposal'
     | '/riwayat-kehadiran'
     | '/scan-qr'
     | '/tugas'
@@ -301,6 +313,7 @@ export interface RootRouteChildren {
   LaporanRapatRoute: typeof LaporanRapatRoute
   LoginRoute: typeof LoginRoute
   PengaturanRoute: typeof PengaturanRoute
+  ProposalRoute: typeof ProposalRoute
   RiwayatKehadiranRoute: typeof RiwayatKehadiranRoute
   ScanQrRoute: typeof ScanQrRoute
   TugasRoute: typeof TugasRoute
@@ -379,6 +392,13 @@ declare module '@tanstack/react-router' {
       path: '/pengaturan'
       fullPath: '/pengaturan'
       preLoaderRoute: typeof PengaturanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/proposal': {
+      id: '/proposal'
+      path: '/proposal'
+      fullPath: '/proposal'
+      preLoaderRoute: typeof ProposalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/riwayat-kehadiran': {
@@ -485,6 +505,7 @@ const rootRouteChildren: RootRouteChildren = {
   LaporanRapatRoute: LaporanRapatRoute,
   LoginRoute: LoginRoute,
   PengaturanRoute: PengaturanRoute,
+  ProposalRoute: ProposalRoute,
   RiwayatKehadiranRoute: RiwayatKehadiranRoute,
   ScanQrRoute: ScanQrRoute,
   TugasRoute: TugasRoute,

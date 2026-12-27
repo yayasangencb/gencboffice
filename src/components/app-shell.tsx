@@ -5,6 +5,7 @@ import {
   FileText,
   Image as ImageIcon,
   Archive,
+  BookOpenText,
   Settings,
   MessageCircle,
   Menu,
@@ -109,6 +110,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       title: "Dokumen",
       items: [
         { to: "/surat", label: "Buat Surat", icon: FileText },
+        { to: "/proposal", label: "Buat Proposal", icon: BookOpenText },
         { to: "/flayer", label: "Flayer & Poster", icon: ImageIcon },
         { to: "/admin", tab: "arsip", label: "Arsip Surat", icon: Archive },
       ],

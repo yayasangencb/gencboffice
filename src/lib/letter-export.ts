@@ -30,7 +30,7 @@ import footerImg from "@/assets/letter-footer.png";
 type LoadedImage = { png: string; jpeg: string; width: number; height: number };
 
 /** Memuat gambar dan menormalkannya (apa pun format aslinya) menjadi PNG dan JPEG. */
-async function loadImage(url: string): Promise<LoadedImage> {
+export async function loadImage(url: string): Promise<LoadedImage> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Gambar gagal dimuat (${res.status})`);
   const objectUrl = URL.createObjectURL(await res.blob());
@@ -61,7 +61,7 @@ async function loadImage(url: string): Promise<LoadedImage> {
   }
 }
 
-function dataUrlBytes(dataUrl: string): Uint8Array {
+export function dataUrlBytes(dataUrl: string): Uint8Array {
   return Uint8Array.from(atob(dataUrl.split(",")[1]), (c) => c.charCodeAt(0));
 }
 
