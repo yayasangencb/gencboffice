@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/require-member";
+import { loginTokenText } from "@/lib/login-token";
 import { invitationText, waNumber } from "@/lib/whatsapp";
 import type { Meeting } from "@/lib/rapat.types";
 
@@ -117,6 +118,32 @@ export const sendInvites = createServerFn({ method: "POST" })
       );
     if (markError) console.error("Tanda undangan gagal disimpan:", markError.message);
     return { queued: added, skipped };
+  });
+
+const SendTokenInput = z.object({
+  /** Satu id per token, supaya klik ulang tidak menggandakan pesan yang masih antre. */
+  messageId: z.string().uuid(),
+  memberId: z.string().uuid(),
+  token: z.string().regex(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/),
+  origin: z.string().url(),
+});
+
+/** Mengirim token login ke nomor pengurus yang tersimpan di database. */
+export const sendLoginToken = createServerFn({ method: "POST" })
+  .middleware([requireAdmin])
+  .inputValidator((data: unknown) => SendTokenInput.parse(data))
+  .handler(async ({ data, context }) => {
+    const { data: member, error } = await context.supabase
+      .from("profiles")
+      .select("full_name, whatsapp")
+      .eq("id", data.memberId)
+      .eq("is_active", true)
+      .single();
+    if (error) throw new Error(error.message);
+    const to = waNumber(member.whatsapp);
+    if (!to) throw new Error("Nomor WhatsApp pengurus ini belum benar");
+    const text = loginTokenText(member.full_name, data.token, data.origin);
+    await bridge("POST", "/send", { messages: [{ id: data.messageId, to, text }] });
   });
 
 export type WaDelivery = { state: "queued" | "sending" | "sent" | "failed"; error?: string };
